@@ -1,26 +1,23 @@
 {% extends "web/page.html" %}
 {% block titre %}Setlists{% endblock %}
 {% block contenu %}
-<div class="entete-page">
-  <div>
-    <h1>Setlists</h1>
-    <p class="sous-titre">Concerts et répétitions : les morceaux dans l'ordre, prêts sur les tablettes.</p>
-  </div>
-  <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-setlist">{% icone "plus" %}Nouvelle setlist</button></div>
+<div class="entete-page en-ligne">
+  <h1>Setlists</h1>
+  {% if a_venir or sans_date or passees %}<button type="button" class="bouton" data-ouvrir-dialogue="dialogue-setlist">{% icone "plus" %}<span>Nouvelle<span class="mot-long"> setlist</span></span></button>{% endif %}
 </div>
 
 {% if not a_venir and not sans_date and not passees %}
 <div class="vide section">
   <span class="medaillon">{% icone "setlists" %}</span>
-  <h3>Aucune setlist</h3>
-  <p>Préparez le programme d'un concert ou d'une répétition : il sera copié sur les tablettes, avec la bonne partie pour chacun.</p>
+  <h2>Aucune setlist</h2>
+  <p>Les morceaux d'un concert, dans l'ordre, avec la partie de chacun.</p>
   <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-setlist">{% icone "plus" %}Nouvelle setlist</button></div>
 </div>
 {% endif %}
 
-{% if a_venir %}<section class="section"><h2>À venir</h2>{% include "web/setlists/_liste.html" with liste=a_venir %}</section>{% endif %}
-{% if sans_date %}<section class="section"><h2>Sans date</h2>{% include "web/setlists/_liste.html" with liste=sans_date %}</section>{% endif %}
-{% if passees %}<section class="section"><h2>Passées</h2>{% include "web/setlists/_liste.html" with liste=passees %}</section>{% endif %}
+{% if a_venir %}<section class="section"><h2 class="visuellement-cache">À venir</h2>{% include "web/setlists/_liste.html" with liste=a_venir %}</section>{% endif %}
+{% if sans_date %}<section class="section"><h2 class="titre-lot">Sans date</h2>{% include "web/setlists/_liste.html" with liste=sans_date %}</section>{% endif %}
+{% if passees %}<section class="section"><h2 class="titre-lot">Passées</h2>{% include "web/setlists/_liste.html" with liste=passees %}</section>{% endif %}
 
 <dialog class="dialogue" id="dialogue-setlist" aria-labelledby="dialogue-setlist-titre"{% if ouvrir_creation %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}

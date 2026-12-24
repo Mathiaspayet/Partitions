@@ -16,7 +16,7 @@ async function capture(page, nom, options = { fullPage: true }) {
   if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/roles_${nom}.png`, ...options });
 }
 
-/** Les rubriques du menu, sans leur pastille « 2 à vérifier » (la page en a deux copies : barre d'ordinateur et menu replié). */
+/** Les onglets de l'en-tête, sans leur pastille « 2 à vérifier ». */
 async function navigation(page) {
   return page.$$eval(".navigation", ([menu]) => [...menu.querySelectorAll("a")].map((lien) => lien.textContent.replace(/\d+/g, "").trim()));
 }
@@ -37,12 +37,15 @@ async function toutesLargeurs(page) {
   expect(fautes, `${page.url()} déborde en largeur`).toEqual([]);
 }
 
-/** Le bouton « Mode jeu » ou « Administration » : dans l'en-tête, ou dans le menu sur un téléphone. */
+/** Le bouton « Mode jeu » ou « Administration » : dans l'en-tête ; sur un téléphone, dans la page « Plus » de sa barre. */
 async function changerDeMode(page, nom, libelle) {
-  if (nom === "telephone") await page.locator(".menu-mobile > summary").click();
+  if (nom === "telephone") {
+    await page.locator(".barre-bas").getByRole("link", { name: "Plus" }).click();
+    await page.waitForURL("**/plus/");
+  }
   const bouton = page.getByRole("button", { name: libelle, exact: true });
   await expect(bouton).toHaveCount(1);
-  if (nom === "telephone") await capture(page, `menu_${libelle.replace(" ", "_")}_${nom}`, {});
+  if (nom === "telephone") await capture(page, `plus_${libelle.replace(" ", "_")}_${nom}`, {});
   await bouton.click();
 }
 
@@ -142,6 +145,12 @@ async function pagesDuLecteur(page, setlist) {
   return textes;
 }
 
+/** « Gérer la formation » : sur un iPad debout, dans le menu de la formation. */
+async function gerer(page) {
+  await page.locator(".choix-formation summary").click();
+  await page.locator(".choix-formation").getByRole("link", { name: "Gérer la formation" }).click();
+}
+
 /** « Choisir mon instrument » : le premier geste demandé. Le bouton se voit, sur une fenêtre coupée en bas comme sur une grande. */
 async function ajouterSeVoit(page, qui, formation) {
   for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
@@ -163,7 +172,8 @@ test.describe.serial("administrateur et utilisateur", () => {
     await connecter(page);
     for (const [nom, viewport] of Object.entries({ ordinateur: { width: 1280, height: 720 }, ipad: IPAD.viewport, telephone: { width: 390, height: 664 } })) {
       await page.setViewportSize(viewport);
-      await page.goto("/comptes/"); // sans passer par le bouton « Ajouter un utilisateur » : l'adresse n'a pas d'ancre
+      await page.goto("/comptes/"); // l'adresse n'a pas d'ancre : la rangée « Ajouter un utilisateur » se déplie
+      await page.locator("#ajouter > summary").click();
       const formulaire = page.locator("#ajouter form").last();
       await formulaire.getByLabel("Identifiant").fill("dominique");
       await formulaire.getByLabel("Mot de passe provisoire").fill("court");
@@ -180,18 +190,20 @@ test.describe.serial("administrateur et utilisateur", () => {
     }
     // Le mot de passe d'un autre, refusé : la réponse le nomme, et sa carte est là pour recommencer.
     const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Sacha" }) });
+    await carte.locator("summary").click();
     await carte.getByRole("button", { name: "Réinitialiser le mot de passe" }).click();
     await carte.getByLabel("Mot de passe provisoire").fill("court");
     await carte.getByRole("button", { name: "Réinitialiser", exact: true }).click();
     await expect(page.locator("#messages .message.error")).toContainText("Le mot de passe de « sacha » n'est pas changé.");
     await expect(page.locator("#messages .message.error")).toBeInViewport({ ratio: 1 });
-    await seVoit(page, carte.locator(".tete-compte"), "carte de Sacha");
+    await seVoit(page, carte.locator("summary"), "carte de Sacha");
     await capture(page, "comptes_mot_de_passe_refus_telephone", {});
   });
 
   test("l'administrateur ajoute un utilisateur et choisit ses groupes visibles", async ({ page }) => {
     await connecter(page);
     await page.goto("/comptes/");
+    await page.locator("#ajouter > summary").click();
     const formulaire = page.locator("#ajouter form").last();
     await formulaire.getByLabel("Identifiant").fill("dominique");
     await formulaire.getByLabel("Nom affiché").fill("Dominique");
@@ -203,7 +215,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.getByRole("button", { name: "Créer le compte" }).click();
     await expect(page.locator("#messages")).toContainText("Le compte « dominique » est créé. Dominique ne partage ses annotations avec personne.");
     await expect(page).toHaveURL(/#compte-\d+$/);
-    await seVoit(page, page.locator(".carte-compte .tete-compte").filter({ hasText: "Dominique" }), "le nouveau compte");
+    await seVoit(page, page.locator(".carte-compte summary").filter({ hasText: "Dominique" }), "le nouveau compte");
     await capture(page, "comptes_cree_ordinateur", {});
     const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
     await expect(carte).toContainText("Utilisateur");
@@ -227,17 +239,19 @@ test.describe.serial("administrateur et utilisateur", () => {
         await expect(page.locator("#messages")).toContainText(oui ? "partage ses annotations avec Camille" : "ne partage plus");
         await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
         const bas = await page.locator("#messages").evaluate((zone) => zone.getBoundingClientRect().bottom);
-        const titre = await carte.locator(".tete-compte").evaluate((tete) => tete.getBoundingClientRect().top);
+        const titre = await carte.locator("summary").evaluate((tete) => tete.getBoundingClientRect().top);
         expect(titre, `${nom} : le message cache la carte`).toBeGreaterThanOrEqual(bas);
       }
       await capture(page, `comptes_message_${nom}`, {});
     }
     // Désactiver, puis réactiver : le message aussi se lit tout de suite.
     const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
+    await carte.locator("summary").click();
     await carte.getByRole("button", { name: "Désactiver le compte" }).click();
     await page.locator("#dialogue-confirmation [data-bouton-oui]").click();
     await expect(page.locator("#messages .message").first()).toContainText("est désactivé");
     await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
+    await carte.locator("summary").click();
     await carte.getByRole("button", { name: "Réactiver le compte" }).click();
     await expect(page.locator("#messages .message").first()).toContainText("est réactivé");
     await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
@@ -351,15 +365,15 @@ test.describe.serial("administrateur et utilisateur", () => {
     const contexte = await browser.newContext(IPAD);
     const page = await contexte.newPage();
     await connecterDominique(page);
-    await expect(page.locator(".formations-jeu")).toContainText("Choisir mon instrument");
+    await expect(page.locator(".mes-formations")).toContainText("Choisir mon instrument");
     // La setlist aussi : c'est l'instrument qui manque, pas les parties.
     await page.goto("/setlists/");
-    await page.locator("a.titre").filter({ hasText: "Concert de printemps" }).first().click();
-    await expect(page.locator("#elements")).toContainText("Dites ce que vous jouez dans « Harmonie");
+    await page.locator("a.entree").filter({ hasText: "Concert de printemps" }).first().click();
+    await expect(page.locator("#elements")).toContainText("Que jouez-vous dans « Harmonie");
     await expect(page.locator("#elements")).not.toContainText("importez-la");
     await capture(page, "sans_pupitre_setlist_ipad");
     await page.goto("/");
-    await page.locator(".formations-jeu a").filter({ hasText: "Harmonie" }).click();
+    await page.locator(".mes-formations a").filter({ hasText: "Harmonie" }).click();
     await expect(page.locator("main")).not.toContainText("Pas de partie pour vous");
     await sansDebordement(page);
     await capture(page, "sans_pupitre_ipad", {});
@@ -374,7 +388,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await dialogue.getByRole("button", { name: "Ajouter" }).click();
     await expect(page.locator("#messages .message").first()).toContainText("Partitions ouvre maintenant votre partie");
     await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(".boutons-parties .mienne").first()).toBeVisible();
+    await expect(page.locator('li.morceau a.titre[href^="/lecteur/parties/"]').first()).toBeVisible(); // son morceau ouvre sa partie
     await expect(page.getByRole("button", { name: "Choisir mon instrument" })).toHaveCount(0);
     await capture(page, "apres_pupitre_ipad", {});
     await contexte.close();
@@ -388,7 +402,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await expect(page.locator("h1")).toHaveText("Morceaux");
     await page.locator('main a[href^="/oeuvres/"]').filter({ hasText: "Marche de Radetzky" }).first().click();
     const bloc = page.locator("details#gestion");
-    await expect(page.getByRole("link", { name: "Lire ma partie" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ouvrir ma partie" })).toBeVisible();
     await expect(page.locator(".carte-partie").first()).toBeHidden();
     await expect(page.locator("#choix")).toBeHidden();
     await sansDebordement(page);
@@ -410,10 +424,10 @@ test.describe.serial("administrateur et utilisateur", () => {
     const page = await contexte.newPage();
     await connecterDominique(page);
     await page.goto("/setlists/");
-    await page.locator("a.titre").filter({ hasText: "Concert de printemps" }).first().click();
+    await page.locator("a.entree").filter({ hasText: "Concert de printemps" }).first().click();
     await expect(page.locator("#elements")).toBeVisible();
     await expect(page.locator(".poignee")).toHaveCount(0);
-    await expect(page.locator("main")).toContainText("Cette setlist est celle de Camille");
+    await expect(page.locator("main")).toContainText("Setlist de Camille : pour la changer, dupliquez-la.");
     await capture(page, "setlist_d_un_autre_ipad");
     const lecteur = page.locator('a[href^="/lecteur/setlists/"]').first();
     await expect(lecteur).toBeVisible();
@@ -437,7 +451,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.fill("dialog[open] input[name=nom]", "Trio de Dominique");
     await page.getByRole("button", { name: "Créer la formation" }).click();
     await expect(page.locator("h1")).toContainText("Trio de Dominique");
-    await page.getByRole("link", { name: "Gérer la formation" }).click();
+    await gerer(page);
     const supprimer = page.getByRole("button", { name: /corbeille/i });
     await expect(supprimer).toHaveCount(1);
     await capture(page, "formation_a_lui_ipad");
@@ -455,7 +469,7 @@ test.describe.serial("administrateur et utilisateur", () => {
 
     await page.goto("/formations/");
     await page.locator('main a[href^="/formations/"]').filter({ hasText: "Harmonie" }).first().click();
-    await page.getByRole("link", { name: "Gérer la formation" }).click();
+    await gerer(page);
     await expect(page.locator("#gestion-repertoire")).toBeVisible();
     await expect(page.getByRole("button", { name: /corbeille|^Archiver la formation/i })).toHaveCount(0);
     await expect(page.getByText("Qui voit cette formation ?")).toHaveCount(0);
@@ -485,16 +499,16 @@ test.describe.serial("administrateur et utilisateur", () => {
     }
   });
 
-  test("iPad couché : le bouton du mode garde un texte et se touche du doigt", async ({ browser }) => {
+  test("iPad : le bouton du mode garde un texte et se touche du doigt", async ({ browser }) => {
     const contexte = await browser.newContext({ ...IPAD, viewport: { width: 1180, height: 820 } });
     const page = await contexte.newPage();
     await connecter(page);
     for (const [libelle, court] of [["Mode jeu", "Jeu"], ["Administration", "Admin"]]) {
       const bouton = page.locator(".outils-entete > .bascule-mode button");
-      for (const largeur of [1024, 1080, 1133, 1180, 1181, 1194, 1240, 1241, 1366, 1370, 1371]) {
+      for (const largeur of [820, 834, 1023, 1024, 1080, 1133, 1180, 1194, 1200, 1201, 1366]) {
         await page.setViewportSize({ width: largeur, height: 820 });
         await sansDebordement(page);
-        const texte = bouton.getByText(largeur > 1370 ? libelle : court, { exact: true });
+        const texte = bouton.getByText(largeur > 1023 ? libelle : court, { exact: true });
         expect((await texte.boundingBox()).width, `${libelle} à ${largeur} px`).toBeGreaterThan(20);
         expect((await bouton.boundingBox()).height).toBeGreaterThanOrEqual(44);
         await expect(page.getByRole("button", { name: libelle, exact: true })).toHaveCount(1); // le nom lu reste entier
@@ -511,8 +525,9 @@ test.describe.serial("administrateur et utilisateur", () => {
     await connecter(page);
     await page.goto("/formations/");
     await page.locator('main a[href^="/formations/"]').filter({ hasText: "Harmonie" }).first().click();
+    await page.locator(".gerer-formation").click();
     await page.getByRole("link", { name: "Qui voit cette formation ?" }).click();
-    const dominique = page.locator("label.case").filter({ hasText: "Dominique" }).locator("input");
+    const dominique = page.locator("label.entree").filter({ hasText: "Dominique" }).locator("input");
     await expect(dominique).toBeChecked();
     await capture(page, "acces_ordinateur");
     await dominique.uncheck();
@@ -527,6 +542,48 @@ test.describe.serial("administrateur et utilisateur", () => {
       await sansDebordement(page);
       await capture(page, `telephone${new URL(page.url()).pathname.replace(/[^a-z]+/g, "_")}`);
     }
+  });
+
+  test("annuler un ajout qui ferait perdre un morceau à quelqu'un : la question, puis « Retirer » le retire vraiment", async ({ page, browser }) => {
+    // Camille met un morceau du big band dans le concert de l'harmonie ; Dominique, qui le voit ainsi, le reprend.
+    const contexte = await browser.newContext(IPAD);
+    const iPad = await contexte.newPage();
+    const bandeau = page.locator(".bandeau");
+    const concert = (qui) => qui.getByRole("dialog", { name: "Ajouter à une setlist" }).getByRole("button", { name: /Concert de printemps/ });
+    await connecter(page);
+    await page.goto("/formations/");
+    await page.locator(".carte-formation", { hasText: "Big band du jeudi" }).first().click();
+    const formation = page.url();
+    const menu = page.locator("li.morceau", { hasText: "Maple Leaf Rag" }).locator(".points");
+    const fiche = await menu.getAttribute("href");
+    for (const depuis of [formation, fiche]) {
+      await page.goto(depuis);
+      if (depuis === formation) await menu.click();
+      await page.locator("[data-choisir-setlist]").click();
+      await concert(page).click();
+      await expect(bandeau).toContainText("Ajouté à « Concert de printemps ».");
+      await bandeau.hover(); // il reste tant que la souris est dessus
+      if (depuis === formation) {
+        await connecterDominique(iPad);
+        await iPad.goto(fiche.split("?")[0]);
+        await iPad.locator("[data-choisir-setlist]").tap();
+        const fenetre = iPad.getByRole("dialog", { name: "Ajouter à une setlist" });
+        await expect(fenetre).toBeVisible();
+        if (!(await fenetre.getByLabel("Titre").isVisible())) await fenetre.locator("summary", { hasText: "Nouvelle setlist" }).tap();
+        await fenetre.getByLabel("Titre").fill("Audition de Dominique");
+        await fenetre.getByLabel("Date").fill("2099-02-01");
+        await fenetre.getByRole("button", { name: "Créer et ajouter" }).tap();
+        await expect(iPad.locator(".bandeau")).toContainText("Ajouté à « Audition de Dominique ».");
+      }
+      await bandeau.getByRole("button", { name: "Annuler" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Retirer ce morceau avant un autre concert ?");
+      await expect(page.locator("main")).toContainText("Audition de Dominique");
+      await page.getByRole("button", { name: "Retirer de la setlist" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Maple Leaf Rag");
+      await expect(page.locator(".messages")).toContainText("Retiré de « Concert de printemps ».");
+      expect((await iPad.goto(fiche.split("?")[0])).status()).toBe(404);
+    }
+    await contexte.close();
   });
 
   test("un groupe retiré quitte le site de l'utilisateur, puis revient tel quel", async ({ page, browser }) => {
@@ -544,8 +601,9 @@ test.describe.serial("administrateur et utilisateur", () => {
     await connecter(page);
     const donner = async (oui) => {
       await page.goto(harmonie);
+      await page.locator(".gerer-formation").click();
       await page.getByRole("link", { name: "Qui voit cette formation ?" }).click();
-      await page.locator("label.case").filter({ hasText: "Dominique" }).locator("input").setChecked(oui);
+      await page.locator("label.entree").filter({ hasText: "Dominique" }).locator("input").setChecked(oui);
       await page.getByRole("button", { name: "Enregistrer" }).click();
       if (!oui) await page.getByRole("button", { name: "Retirer l'accès" }).click();
       await expect(page.locator(".messages, .message").first()).toContainText("Dominique");
@@ -562,7 +620,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     // Sa copie de la setlist lui reste, sans les titres qu'il ne voit plus.
     await iPad.goto("/setlists/");
     await expect(iPad.locator("main")).not.toContainText("Concert de printemps");
-    await iPad.locator("a.titre").filter({ hasText: "Concert de Dominique" }).first().click();
+    await iPad.locator("a.entree").filter({ hasText: "Concert de Dominique" }).first().click();
     await expect(iPad.locator("#elements")).toContainText("Pas dans vos groupes");
     await expect(iPad.locator("#elements")).not.toContainText("Marche de Radetzky");
     await capture(iPad, "groupe_retire_setlist_ipad");
@@ -571,7 +629,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await sansDebordement(iPad);
     await capture(iPad, "groupe_retire_setlist_telephone");
     await iPad.setViewportSize(IPAD.viewport);
-    // Tous ses morceaux sont cachés : « Lire » les passe un par un, et chaque page le dit (jamais une page blanche).
+    // Tous ses morceaux sont cachés : « Jouer » les passe un par un, et chaque page le dit (jamais une page blanche).
     await expect(iPad.locator("#lire-setlist a")).toBeVisible();
     const caches = await pagesDuLecteur(iPad, setlist);
     expect(caches.filter((texte) => texte.includes("Pas dans vos groupes")).length).toBeGreaterThan(2);
@@ -589,14 +647,14 @@ test.describe.serial("administrateur et utilisateur", () => {
     // Le morceau part à la corbeille : la setlist le dit à sa place, et l'ancienne adresse de la partie explique.
     const partie = await iPad.locator('a[href^="/lecteur/parties/"]').first().getAttribute("href");
     await page.goto(morceau);
-    await page.getByRole("button", { name: "Mettre l'œuvre à la corbeille" }).click();
+    await page.getByRole("button", { name: "Mettre à la corbeille" }).click();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
     await expect(page.locator("main")).toContainText("Concert de printemps"); // à venir : la page le dit d'abord
     await page.getByRole("button", { name: "Mettre à la corbeille", exact: true }).click();
     await expect(page.locator(".messages")).toContainText("est à la corbeille");
     expect((await pagesDuLecteur(iPad, setlist)).join()).toContain("À la corbeille");
     expect((await iPad.goto(partie)).status()).toBe(404);
-    await expect(iPad.locator("main")).toContainText("L'élément a peut-être été mis à la corbeille");
+    await expect(iPad.locator("main")).toContainText("Si elle est à la corbeille, vous pouvez la restaurer");
     await page.goto("/corbeille/");
     await page.locator("button", { hasText: "Restaurer" }).first().click();
     await expect(page.locator(".messages")).toContainText("est de retour");
@@ -609,7 +667,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     const iPad = await contexte.newPage();
     await connecterDominique(iPad);
     await iPad.goto("/setlists/");
-    await iPad.locator("a.titre").filter({ hasText: "Concert de Dominique" }).first().click();
+    await iPad.locator("a.entree").filter({ hasText: "Concert de Dominique" }).first().click();
     await iPad.getByRole("button", { name: "Dupliquer" }).first().click();
     const dialogue = iPad.locator("#dialogue-dupliquer");
     await dialogue.locator("input[name=titre]").fill("Répétition de Dominique");
@@ -617,7 +675,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await dialogue.locator("button[type=submit]").click();
     const propose = iPad.locator(`#liste-oeuvres option[value^="${TITRE}"]`).first();
     await iPad.locator("#choix-oeuvre").fill(await propose.getAttribute("value"));
-    await iPad.getByRole("button", { name: "Ajouter l'œuvre" }).click();
+    await iPad.getByRole("button", { name: "Ajouter le morceau" }).click();
     await expect(iPad.locator("#elements")).toContainText(TITRE);
 
     await connecter(page);
@@ -655,7 +713,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     const TITRE = "The Liberty Bell";
     await connecter(page);
     await page.goto("/setlists/");
-    await page.locator("a.titre").filter({ hasText: "Concert de printemps" }).first().click();
+    await page.locator("a.entree").filter({ hasText: "Concert de printemps" }).first().click();
     await page.getByRole("button", { name: "Dupliquer" }).first().click();
     const dialogue = page.locator("#dialogue-dupliquer");
     await dialogue.locator("input[name=titre]").fill("Vieux concert");
@@ -667,13 +725,13 @@ test.describe.serial("administrateur et utilisateur", () => {
     const nombre = await lignes.count();
     const propose = page.locator(`#liste-oeuvres option[value^="${TITRE}"]`).first();
     await page.locator("#choix-oeuvre").fill(await propose.getAttribute("value"));
-    await page.getByRole("button", { name: "Ajouter l'œuvre" }).click();
+    await page.getByRole("button", { name: "Ajouter le morceau" }).click();
     await expect(lignes).toHaveCount(nombre + 1);
     const contexte = await browser.newContext(IPAD);
     const iPad = await contexte.newPage();
     await connecterDominique(iPad);
     await iPad.goto("/setlists/");
-    await iPad.locator("a.titre").filter({ hasText: "Répétition de Dominique" }).first().click();
+    await iPad.locator("a.entree").filter({ hasText: "Répétition de Dominique" }).first().click();
     await expect(iPad.locator("#elements")).toContainText(TITRE); // la setlist de Camille le lui rouvre
 
     // Un morceau que rien d'autre ne perd : retiré tout de suite, sans quitter la page.
@@ -686,6 +744,8 @@ test.describe.serial("administrateur et utilisateur", () => {
       await page.setViewportSize(taille);
       const ligne = lignes.filter({ hasText: TITRE });
       await ligne.scrollIntoViewIfNeeded();
+      // Au téléphone, une ligne ne montre qu'un crayon : il ouvre monter, descendre et retirer.
+      if (ecran === "telephone") await ligne.getByTitle("Modifier").click();
       await ligne.getByTitle("Retirer de la setlist").click();
       await expect(page.locator("h1")).toHaveText("Retirer ce morceau avant un autre concert ?");
       await expect(page.locator("h1")).toBeInViewport(); // le haut de la question, d'où que l'on vienne
@@ -702,7 +762,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     }
 
     // Jeter la setlist pose la même question ; puis le morceau est retiré pour de bon.
-    await page.getByRole("button", { name: "Mettre la setlist à la corbeille" }).click();
+    await page.getByRole("button", { name: "Mettre à la corbeille", exact: true }).click();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
     await expect(page.locator("h1")).toHaveText("Mettre cette setlist à la corbeille avant un autre concert ?");
     await capture(page, "jeter_la_setlist_ordinateur");
@@ -718,7 +778,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await expect(iPad.locator("#elements")).not.toContainText(TITRE);
 
     // Plus rien à perdre : elle part à la corbeille sans question.
-    await page.getByRole("button", { name: "Mettre la setlist à la corbeille" }).click();
+    await page.getByRole("button", { name: "Mettre à la corbeille", exact: true }).click();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
     await expect(page.locator(".messages")).toContainText("« Vieux concert » mise à la corbeille");
     await contexte.close();

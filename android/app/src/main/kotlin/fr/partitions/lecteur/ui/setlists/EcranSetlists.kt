@@ -16,7 +16,6 @@ import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.SetlistResume
 import fr.partitions.lecteur.scene.RepereScene
-import fr.partitions.lecteur.ui.bibliotheque.EnTeteSection
 import fr.partitions.lecteur.ui.bibliotheque.SourceBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.hauteurLigne
 import fr.partitions.lecteur.ui.bibliotheque.lignesParPage
@@ -24,7 +23,9 @@ import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
-import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.ListeEnCartes
+import fr.partitions.lecteur.ui.composants.TitreGroupe
+import fr.partitions.lecteur.ui.composants.jourPresent
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
@@ -75,27 +76,30 @@ private sealed interface LigneListe {
 /**
  * La liste des setlists (L10) : aujourd'hui, à venir avec leur état hors ligne (« Prête hors
  * ligne » ou « N problèmes »), sans date, passées. « Nouvelle setlist » est absent en mode scène.
+ *
+ * `dansCoquille` : une page de la bibliothèque, avec sa barre ou sa colonne ; la coquille porte alors le repère
+ * « Mode scène », et il n'y a pas d'écran précédent où revenir.
  */
 @Composable
-fun EcranSetlists(navigateur: Navigateur) {
+fun EcranSetlists(navigateur: Navigateur, dansCoquille: Boolean = false) {
     val conteneur = LocalConteneur.current
     val source = remember(conteneur) { SourceBibliotheque(conteneur) }
     val setlists by remember(source) { conteneur.bibliotheque.setlists() }.collectAsState(initial = null)
     // null : pas encore lues ; la liste attend les noms des formations de ses lignes (§12.9).
     val formations by remember(source) { source.formations() }.collectAsState(initial = null)
     val enScene by conteneur.etatScene.modeScene.collectAsState()
-    val aujourdHui = remember(source) { source.aujourdHui() }
+    val aujourdHui = jourPresent()
     val groupes = remember(setlists, aujourdHui) { grouperSetlists(setlists.orEmpty(), aujourdHui) }
     // L'état hors ligne n'est calculé que pour les setlists qui comptent encore (pas les passées).
     val aSuivre = remember(groupes) { groupes.filterKeys { it != GroupeSetlists.PASSEES }.values.flatten().map { it.uuid } }
     val etats by remember(aSuivre) { source.etatsSetlists(aSuivre) }.collectAsState(initial = emptyMap())
-    val noms = formations.orEmpty().associate { it.formation.uuid to it.formation.nom }
+    val parUuid = formations.orEmpty().associate { it.formation.uuid to it.formation }
     val lignes = remember(groupes) {
         groupes.flatMap { (g, liste) -> listOf(LigneListe.Titre(g)) + liste.map { LigneListe.Setlist(it, g == GroupeSetlists.PASSEES) } }
     }
     EcranAvecBarre(
         titre = stringResource(R.string.setlists_titre),
-        retour = navigateur::retour,
+        retour = if (dansCoquille) null else navigateur::retour,
         modifier = Modifier.testTag("ecran:Setlists"),
         actions = {
             if (!enScene) BoutonTexte(stringResource(R.string.setlists_nouvelle), { navigateur.aller(RouteEditionSetlist()) }, Modifier.testTag("nouvelle-setlist"))
@@ -103,7 +107,7 @@ fun EcranSetlists(navigateur: Navigateur) {
     ) {
         Column(Modifier.fillMaxSize()) {
             // En scène : le repère « Mode scène » et sa sortie (§12.10).
-            RepereScene(navigateur)
+            if (!dansCoquille) RepereScene(navigateur)
             TirerPourSynchroniser(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul
@@ -116,16 +120,15 @@ fun EcranSetlists(navigateur: Navigateur) {
                         surAction = { navigateur.aller(RouteEditionSetlist()) },
                     )
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                        ListeAdaptee(lignes, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = false) { l ->
+                        ListeEnCartes(lignes, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), horsCarte = { it is LigneListe.Titre }) { l ->
                             when (l) {
-                                is LigneListe.Titre -> EnTeteSection(titreGroupe(l.groupe))
+                                is LigneListe.Titre -> TitreGroupe(titreGroupe(l.groupe))
                                 is LigneListe.Setlist -> LigneSetlist(
                                     setlist = l.setlist,
                                     etat = if (l.passee) null else etats[l.setlist.uuid],
                                     aujourdHui = aujourdHui,
+                                    formation = parUuid[l.setlist.ensemble],
                                     surClic = { navigateur.aller(RouteSetlist(l.setlist.uuid)) },
-                                    formation = noms[l.setlist.ensemble],
-                                    estompee = l.passee,
                                 )
                             }
                         }

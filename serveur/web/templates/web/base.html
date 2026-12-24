@@ -2,10 +2,11 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#171512" media="(prefers-color-scheme: dark)">
+  {# --papier (partitions.css) : la barre du navigateur prolonge la table. #}
+  <meta name="theme-color" content="#eeeff1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "defaultSwapStyle": "outerHTML"}'>
   <title>{% block titre %}Partitions{% endblock %} · Partitions</title>
@@ -14,6 +15,7 @@
   <link rel="apple-touch-icon" href="{% static 'web/icone-180.png' %}">
   <meta name="apple-mobile-web-app-title" content="Partitions">
   <link rel="manifest" href="{% url 'web:manifeste' %}">
+  <link rel="preload" href="{% static 'web/polices/instrument-sans.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'web/partitions.css' %}">
   {% block tete %}{% endblock %}
 </head>
@@ -39,16 +41,14 @@
         {% if est_administrateur %}{% include "web/_bascule_mode.html" %}{% endif %}
         <a class="bouton-icone" href="{% if sujet_aide %}{% url 'web:aide_sujet' sujet_aide %}{% else %}{% url 'web:aide' %}{% endif %}" title="Aide sur cette page">{% icone "aide" 22 titre="Aide" %}</a>
         <details class="deroulant menu-compte">
-          <summary class="compte-resume" aria-label="Mon compte">
-            <span class="avatar" style="--couleur: {{ profil.couleur|default:'#1F3A5F' }}" aria-hidden="true">{{ profil.nom_affiche|default:user.get_username|first|upper }}</span>
-            <span class="nom">{{ profil.nom_affiche|default:user.get_username }}</span>
-            {% icone "chevron_bas" 16 %}
+          <summary class="compte-resume" aria-label="Mon compte" title="{{ profil.nom_affiche|default:user.get_username }}">
+            <span class="avatar" aria-hidden="true">{{ profil.nom_affiche|default:user.get_username|first|upper }}</span>
           </summary>
           <div class="deroulant-panneau">
-            <p class="legende sans-marge">Connecté en tant que <strong>{{ user.get_username }}</strong></p>
+            <p class="legende sans-marge">{{ user.get_username }}</p>
             <a href="{% url 'web:mon_compte' %}">{% icone "utilisateur" %}Mon compte</a>
             {% if est_administrateur and not mode_jeu %}<a href="{% url 'comptes:comptes' %}">{% icone "formations" %}Comptes</a>{% endif %}
-            <a href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}Changer mon mot de passe</a>
+            <a href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}Mot de passe</a>
             <a href="{% url 'web:historique' %}">{% icone "historique" %}Historique</a>
             <div class="separateur" role="separator"></div>
             <form method="post" action="{% url 'comptes:deconnexion' %}">
@@ -57,16 +57,10 @@
             </form>
           </div>
         </details>
-        <details class="deroulant menu-mobile">
-          <summary class="bouton-icone cadre" aria-label="Menu">{% icone "menu" 22 %}</summary>
-          <nav class="deroulant-panneau" aria-label="Menu principal">
-            {% include "web/_navigation.html" %}
-            {% if est_administrateur %}{% include "web/_bascule_mode.html" %}{% endif %}
-          </nav>
-        </details>
       </div>
     </div>
   </header>
+  {% include "web/_barre_bas.html" %}
   {% endif %}
   {% endblock %}
 
@@ -87,7 +81,7 @@
   <footer class="pied-site">
     <div class="conteneur">
       <span>Partitions{% if version %} · version {% if version_date %}{{ version_date|date:"d/m/Y à H:i" }} · {% endif %}{{ version }}{% endif %}</span>
-      {% if user.is_authenticated and not sans_navigation %}<a href="{% url 'web:aide' %}">Aide</a>{% endif %}
+      {% if user.is_authenticated and not sans_navigation %}<a href="{% if sujet_aide %}{% url 'web:aide_sujet' sujet_aide %}{% else %}{% url 'web:aide' %}{% endif %}">{% icone "aide" 18 %}Aide</a>{% endif %}
     </div>
   </footer>
   {% endblock %}

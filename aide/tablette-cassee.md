@@ -12,8 +12,8 @@ Ne perdez pas de temps à réparer : jouez avec le livret.
    avec vos annotations.
 3. Ouvrez-le, ou imprimez-le. Voir [Sur iPad, iPhone ou ordinateur](ipad.md).
 
-Si l'autre personne avait coché « garder aussi les parties de l'autre compte », sa tablette a vos
-parties : vous pouvez lire dessus en attendant.
+Si l'autre personne avait allumé « Parties de l'autre compte » (**Plus**, puis **Partitions
+gardées**), sa tablette a vos parties : vous pouvez lire dessus en attendant.
 
 ## Tablette perdue ou volée
 

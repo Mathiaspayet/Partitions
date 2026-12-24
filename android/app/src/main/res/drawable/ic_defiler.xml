@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une page et une flèche vers le bas : lire en défilant, reprendre où on en était. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M7,3.5h10a1.5,1.5 0 0,1 1.5,1.5v14a1.5,1.5 0 0,1 -1.5,1.5h-10a1.5,1.5 0 0,1 -1.5,-1.5v-14a1.5,1.5 0 0,1 1.5,-1.5z M12 8v8 M9.5 13.5l2.5 2.5 2.5-2.5" />
+</vector>

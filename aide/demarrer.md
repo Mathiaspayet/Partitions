@@ -31,7 +31,7 @@ s'efface pas : **Désactiver le compte** l'empêche de se connecter et garde tou
 
 Un utilisateur a un menu plus court, celui du **Mode jeu** : **Morceaux** (la bibliothèque), **Ajouter** (l'import)
 et **Mon compte** (mot de passe, tablettes, corbeille). Dans ces pages d'aide, « en mode jeu » veut dire : avec ce
-menu.
+menu. Sur un téléphone, le menu est en bas de l'écran ; ce qui n'y tient pas est dans **Plus**.
 
 ## 2. Créer vos formations et vos pupitres
 
@@ -45,7 +45,7 @@ Sans pupitre, Partitions ne sait pas quelle partie ouvrir pour vous. Voir
 
 ## 3. Importer un premier PDF
 
-1. Cliquez sur **Import** (**Ajouter** en mode jeu), puis sur **Déposer des fichiers**.
+1. Cliquez sur **Import** (**Ajouter** en mode jeu), puis sur **Déposer**.
 2. Glissez un PDF ou quelques photos de partition dans la zone.
 3. Attendez l'analyse, puis vérifiez ce que Partitions a compris.
 
@@ -55,7 +55,7 @@ Voir [Importer des partitions](importer.md) et [Vérifier un import](verifier.md
 
 1. Cliquez sur **Tablettes** (**Mon compte**, puis **Tablettes** en mode jeu), puis sur **Installer l'appli** :
    scannez le QR code avec la tablette ou le téléphone, téléchargez l'appli, installez-la, ouvrez-la et touchez **Commencer**.
-2. Sur l'ordinateur, cliquez sur **Ajouter une tablette ou un téléphone**, puis sur **Afficher un code**.
+2. Sur l'ordinateur, dans **Tablettes**, cliquez sur **Ajouter**, puis sur **Afficher un code**.
 3. Dans l'appli, à l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**.
 
 Voir [Relier une tablette](tablettes.md).

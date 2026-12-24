@@ -57,7 +57,7 @@ class _ChampsCompte(forms.Form):
         label="Nom affiché",
         max_length=100,
         required=False,
-        help_text="Le prénom qui apparaîtra sur les tablettes et dans les setlists. Par défaut : l'identifiant.",
+        help_text="Vide : l'identifiant.",
     )
 
 
@@ -71,7 +71,6 @@ class FormulairePremierCompte(UserCreationForm):
     code = forms.CharField(
         label="Code de création",
         max_length=40,
-        help_text="Écrit dans le journal du conteneur partitions-app (voir ci-dessus).",
         widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "characters"}),
     )
 
@@ -79,14 +78,14 @@ class FormulairePremierCompte(UserCreationForm):
         model = get_user_model()
         fields = ("username",)
         labels = {"username": "Identifiant"}
-        help_texts = {"username": "Le nom qui sert à vous connecter (lettres, chiffres, sans espace)."}
+        help_texts = {"username": "Lettres et chiffres, sans espace."}
 
     def __init__(self, *args, code_requis=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["password1"].label = "Mot de passe"
         self.fields["password2"].label = "Confirmation du mot de passe"
-        self.fields["password1"].help_text = "Au moins 10 caractères, pas uniquement des chiffres."
-        self.fields["password2"].help_text = "Tapez le même mot de passe."
+        self.fields["password1"].help_text = "Au moins 10 caractères, pas que des chiffres."
+        self.fields["password2"].help_text = ""
         if code_requis:
             self.order_fields(["code", "username", "nom_affiche", "password1", "password2"])
         else:
@@ -110,7 +109,7 @@ def couleur_libre():
     return next((couleur for couleur in COULEURS_PROFIL if couleur.upper() not in prises), COULEURS_PROFIL[0])
 
 
-ROLES = (("utilisateur", "Utilisateur"), ("administrateur", "Administrateur (voit et gère tout)"))
+ROLES = (("utilisateur", "Utilisateur"), ("administrateur", "Administrateur"))
 
 
 class FormulaireNouveauCompte(forms.Form):
@@ -129,13 +128,13 @@ class FormulaireNouveauCompte(forms.Form):
         initial=couleur_libre,
         max_length=7,
         widget=forms.TextInput(attrs={"type": "color"}),
-        help_text="Couleur de ses annotations et de son nom sur les tablettes.",
+        help_text="Celle de ses annotations.",
     )
     mot_de_passe = forms.CharField(
         label="Mot de passe provisoire",
         strip=False,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
-        help_text="À communiquer à la personne : elle devra en choisir un autre à sa première connexion.",
+        help_text="À lui donner : elle en choisira un autre à sa première connexion.",
     )
     role = forms.ChoiceField(label="Rôle", choices=ROLES, initial=ROLES[0][0], required=False, widget=forms.RadioSelect)
     formations = forms.ModelMultipleChoiceField(
@@ -153,6 +152,7 @@ class FormulaireNouveauCompte(forms.Form):
 
     def __init__(self, *args, par=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["nom_affiche"].help_text = "Par défaut : l'identifiant."
         self.fields["partage_avec"].label_from_instance = lambda compte: f"{nom_compte(compte)}{' (vous)' if compte == par else ''}"
 
     def clean_identifiant(self):
@@ -198,7 +198,7 @@ class FormulaireMotDePasseProvisoire(forms.Form):
         label="Nouveau mot de passe provisoire",
         strip=False,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
-        help_text="La personne devra en choisir un autre à sa prochaine connexion.",
+        help_text="À lui donner : elle en choisira un autre à sa prochaine connexion.",
     )
 
     def __init__(self, *args, utilisateur=None, **kwargs):
@@ -253,9 +253,9 @@ class FormulaireNouveauMotDePasse(SetPasswordForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["new_password1"].label = "Nouveau mot de passe"
-        self.fields["new_password1"].help_text = "Au moins 10 caractères, pas uniquement des chiffres."
+        self.fields["new_password1"].help_text = "Au moins 10 caractères, pas que des chiffres."
         self.fields["new_password2"].label = "Confirmation"
-        self.fields["new_password2"].help_text = "Tapez le même mot de passe."
+        self.fields["new_password2"].help_text = ""
 
 
 class FormulaireChangerMotDePasse(FormulaireNouveauMotDePasse):

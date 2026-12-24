@@ -160,6 +160,8 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
     val hote by service.hote.collectAsState()
     val barresExternes by service.barresExternes.collectAsState()
     val hotesReprise by service.hotesReprise.collectAsState()
+    // Lus dès que la page est là, avant qu'on annote : la barre s'ouvre complète, et ses deux moitiés ensemble.
+    val comptes by service.comptes.collectAsState()
 
     val peintre = remember(contexte, eink) { Peintre(contexte.assets, PoliceAnnotations.charger(contexte.assets), eink) }
     val visibles = remember(toutes, apercu, page, moi, reglages.annotationsAutreCompte) {
@@ -229,7 +231,7 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
                     )
                 }
                 val trait = max(1.5f, densite.density * 1.5f)
-                val gris = if (eink) Color.BLACK else Color.rgb(31, 58, 95)
+                val gris = if (eink) Color.BLACK else Peintre.BLEU_LIEN
                 // Cadre de la sélection (suit le glissement).
                 emprise?.let { e ->
                     val r = RectF(e)
@@ -431,11 +433,11 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
         // --- Barre d'outils intégrée et proposition de reprise (un seul calque de l'écran) ---
         if (!bloque && hote === cle && barresExternes == 0) {
             if (partagee) {
-                BarreAnnotationsInterne(Modifier.align(Alignment.TopCenter).fillMaxWidth(), enBas = true, part = PartBarre.COMMANDES, pages = pages)
-                BarreAnnotationsInterne(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), enBas = true, part = PartBarre.OUTILS)
+                BarreAnnotationsInterne(Modifier.align(Alignment.TopCenter).fillMaxWidth(), enBas = true, part = PartBarre.COMMANDES, pages = pages, comptes = comptes)
+                BarreAnnotationsInterne(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), enBas = true, part = PartBarre.OUTILS, comptes = comptes)
             } else {
                 BarreAnnotationsInterne(
-                    Modifier.align(if (barreEnBas) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth(), enBas = barreEnBas, pages = pages,
+                    Modifier.align(if (barreEnBas) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth(), enBas = barreEnBas, pages = pages, comptes = comptes,
                 )
             }
         }

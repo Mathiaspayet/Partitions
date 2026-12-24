@@ -48,6 +48,16 @@ class FamillesTest {
     }
 
     @Test
+    fun `mes instruments, le principal d'abord`() {
+        for (c in cas("mes_instruments", 3)) {
+            val pupitres = c["pupitres"].arr.map { CorrespondanceTest.pupitre(it.obj) }
+            for (liste in listOf(pupitres, pupitres.reversed())) {
+                assertEquals(c["nom"].str, c["attendu"].arr.map { it.str }, Familles.mesInstruments(liste, instruments, c["utilisateur"].str!!, c["ensemble"].str))
+            }
+        }
+    }
+
+    @Test
     fun `choix du selecteur, retenu sur l'appareil`() {
         for (c in cas("groupes_choisis", 6)) {
             val attendu = if (c["attendu"].estNul) null else c["attendu"].arr.map { it.str }
@@ -57,9 +67,10 @@ class FamillesTest {
 
     @Test
     fun `parties montrees, dans n'importe quel ordre de depart`() {
-        for (c in cas("parties_montrees", 15)) {
+        for (c in cas("parties_montrees", 30)) {
             val parties = c["parties"].arr.map { CorrespondanceTest.partie(it.obj) }
             val groupes = if (c["groupes"].estNul) null else c["groupes"].arr.map { it.str!! }
+            val miens = c["mes_instruments"]?.arr.orEmpty().map { it.str!! }
             val a = c["attendu"].obj
             val attendu = Familles.Montrees(
                 maPartie = a["ma_partie"].str,
@@ -67,7 +78,7 @@ class FamillesTest {
                 total = a["total"].int!!,
             )
             for (liste in listOf(parties, parties.reversed())) {
-                assertEquals(c["nom"].str, attendu, Familles.partiesMontrees(liste, instruments, groupes, c["ma_partie"].str))
+                assertEquals(c["nom"].str, attendu, Familles.partiesMontrees(liste, instruments, groupes, c["ma_partie"].str, miens))
             }
         }
     }

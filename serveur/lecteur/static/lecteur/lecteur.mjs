@@ -775,8 +775,7 @@ function mesurerEcran() {
 
 function appliquerTheme() {
   document.body.dataset.theme = prefs.theme;
-  scene.style.background = couleurFond(prefs.theme);
-  $("chargement").style.background = couleurFond(prefs.theme);
+  document.body.style.setProperty("--fond-lecture", couleurFond(prefs.theme)); // tout ce qui est sur la page (lecteur.css)
   calqueAnnotations.classList.toggle("inverse", estInverse(prefs.theme));
   calqueEncre.classList.toggle("inverse", estInverse(prefs.theme));
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -795,11 +794,17 @@ function dessinDe(e) {
   return { aff, morceaux, separation, info };
 }
 
+/** Le titre d'une page plein écran ; le nombre de lettres de son mot le plus long en règle la taille (lecteur.css). */
+function ecrireTitreSpecial(titre) {
+  $("special-titre").textContent = titre;
+  $("special-titre").style.setProperty("--mot", Math.max(1, ...titre.split(/[\s-]+/).map((mot) => mot.length)));
+}
+
 /** Rien à lire (setlist vide, lecteur qui n'a pas démarré) : on le dit en grand, avec « Fermer », au lieu d'une page blanche. */
 function montrerAvis(titre, suite) {
   $("chargement").hidden = true;
   $("attente").hidden = true;
-  $("special-titre").textContent = titre;
+  ecrireTitreSpecial(titre);
   $("special-motif").textContent = suite;
   $("special-fermer").hidden = false;
   $("special").hidden = false;
@@ -832,7 +837,7 @@ function afficherMaintenant() {
   const special = $("special");
   if (aff.special) {
     $("special-repere").textContent = aff.repere || "";
-    $("special-titre").textContent = aff.special.titre || "";
+    ecrireTitreSpecial(aff.special.titre || "");
     $("special-motif").textContent = aff.special.motif || "";
     const m = morceauCourant();
     $("special-note").textContent = m && m.note ? m.note : "";
@@ -1550,7 +1555,7 @@ function pourLaPedale(liste, touche) {
 document.addEventListener("keydown", (evenement) => {
   const cible = evenement.target;
   if (cible && cible.tagName === "SELECT") {
-    // Le focus est resté sur « Affichage » ou « Thème » (constat WL-05) : Échap ferme le menu, et la
+    // Le focus est resté sur « Affichage » ou « Papier » (constat WL-05) : Échap ferme le menu, et la
     // pédale tourne la page au lieu de changer la liste. Au clavier (Tab), les flèches gardent leur
     // rôle dans la liste ; après un choix à la souris ou au doigt, la liste rend le focus.
     if (evenement.key === "Escape") {
@@ -2796,7 +2801,7 @@ function majPalette() {
   const palette = $("palette");
   const position = positionPalette();
   palette.dataset.position = position;
-  $("bouton-palette-texte").textContent = position === "haut" ? "Palette en bas" : "Palette en haut";
+  $("bouton-palette-texte").textContent = position === "haut" ? "Barre en bas" : "Barre en haut";
   let [reserveHaut, reserveBas] = [0, 0];
   if (!palette.hidden) {
     const boite = palette.getBoundingClientRect();
@@ -3029,6 +3034,13 @@ function initialiserInterface() {
   });
 }
 
+function texteDans(classe, texte) {
+  const zone = document.createElement("span");
+  zone.className = classe;
+  zone.textContent = texte;
+  return zone;
+}
+
 function ouvrirSommaire() {
   const liste = $("sommaire-liste");
   liste.replaceChildren();
@@ -3038,7 +3050,10 @@ function ouvrirSommaire() {
     bouton.type = "button";
     const repere = N.repereMorceau(m);
     const complement = m.etat === "partie" ? m.libelle : m.motif;
-    bouton.textContent = [repere, m.titre, complement ? `– ${complement}` : ""].filter(Boolean).join(" ");
+    const morceau = document.createElement("span");
+    morceau.append(m.titre);
+    if (complement) morceau.append(" ", texteDans("sommaire-complement", `– ${complement}`));
+    bouton.append(texteDans("sommaire-numero", repere ? `${repere} ` : ""), morceau);
     if (m.cle === etat.e.element) bouton.setAttribute("aria-current", "true");
     bouton.addEventListener("click", () => {
       $("sommaire").close();

@@ -11,9 +11,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,7 +28,6 @@ import fr.partitions.lecteur.scene.ControleurScene
 import fr.partitions.lecteur.scene.PlaceScene
 import fr.partitions.lecteur.ui.etat.ContenuEtatSynchro
 import fr.partitions.lecteur.ui.etat.DonneesEtatSynchro
-import fr.partitions.lecteur.ui.etat.EcranEtatSynchro
 import fr.partitions.lecteur.ui.etat.MessagesEtat
 import fr.partitions.lecteur.ui.etat.ResumeFichiers
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
@@ -34,6 +35,9 @@ import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.oeuvre.EcranOeuvre
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import fr.partitions.lecteur.ui.reglages.EcranRubrique
+import fr.partitions.lecteur.ui.reglages.Rubrique
+import fr.partitions.lecteur.ui.reglages.ValeurRubrique
 import fr.partitions.lecteur.ui.setlists.EcranEditionSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlists
@@ -41,6 +45,7 @@ import fr.partitions.noyau.synchro.Rejet
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -126,7 +131,8 @@ class ChargementLiseuseTest {
         // L'horloge de Compose est arrêtée : l'arbre est encore celui de la première image.
         assertTrue(
             "la première image des setlists montre déjà leur formation",
-            compose.onAllNodesWithText("Harmonie de démonstration", substring = true).fetchSemanticsNodes().isNotEmpty(),
+            // Son carré remplace son nom écrit ; le lecteur d'écran dit toujours le nom.
+            compose.onAllNodesWithContentDescription("Harmonie de démonstration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
         val auRepos = etiquettesAuRepos()
         assertTrue("des setlists à venir ont un état", auRepos > 0)
@@ -134,34 +140,28 @@ class ChargementLiseuseTest {
     }
 
     @Test
-    fun `accueil - les rubriques arrivent d'un coup, avec les formations et le nom du compte`() {
-        // Sans cela, la colonne montre d'abord « Accueil », « Favoris »… puis les formations s'y
-        // insèrent : deux rafraîchissements sur une liseuse, et les liens du bas (« Synchronisation »,
-        // « Réglages ») descendent sous le doigt qui allait les toucher.
-        val formation = "rubrique:" + Rubriques.formation(DonneesEssai.HARMONIE)
-        fun present(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-        compose.mainClock.autoAdvance = false
-        regle.afficher { montage.Contenu { CompositionLocalProvider(LocalConteneur provides essai.conteneur) { EcranBibliotheque(navigateur) } } }
-        val fin = System.currentTimeMillis() + 10_000
-        var image = 0
-        while (!present("rubrique:" + Rubriques.ACCUEIL)) {
-            assertTrue("image $image : pas de liens « Synchronisation » avant les rubriques", compose.onAllNodesWithText("Synchronisation").fetchSemanticsNodes().isEmpty())
-            assertTrue("aucune rubrique affichée après $image images", System.currentTimeMillis() < fin)
+    fun `accueil - la barre est la des la premiere image, avec la date, puis tout le reste arrive d'un coup`() {
+        ouvrir { EcranBibliotheque(navigateur) }
+        val barre = haut("barre-bas")
+        assertTrue("première image : la barre du bas, sans attendre la base", present("rubrique:" + Rubriques.FORMATIONS))
+        val image = jusqua("accueil", { image ->
+            assertEquals("image $image : la barre ne bouge pas", barre, haut("barre-bas"))
+            // Le haut de l'accueil est la date (modèle « Cartes »), plus le nom du compte : connue sans la base, elle
+            // est là avec la barre. Arrivée entre la barre et la page, elle ferait un rafraîchissement de plus.
+            assertTrue("image $image : la date est là", ecrit("Lundi 21 décembre"))
+        }) { present("accueil") }
+        val premiere = textes()
+        repeat(40) {
             compose.mainClock.advanceTimeByFrame()
-            Thread.sleep(2)
-            image++
+            Thread.sleep(5)
         }
-        assertTrue("image $image : la première image des rubriques montre déjà les formations", present(formation))
-        assertTrue(
-            "image $image : la première image montre déjà le nom du compte dans le sous-titre",
-            compose.onAllNodesWithText("Camille", substring = true).fetchSemanticsNodes().isNotEmpty(),
-        )
+        assertEquals("image $image : l'accueil arrive complet", premiere, textes())
     }
 
     @Test
     fun `fiche d'oeuvre - arrive d'un coup, avec son repertoire, jamais toutes vos formations a tort`() {
         // La fiche lue avant les formations se montrait d'abord sans « Au répertoire de : … », avec
-        // « Ces choix valent pour toutes vos formations. » (faux : on vient d'une formation), puis se
+        // « Pour toutes vos formations » (faux : on vient d'une formation), puis se
         // corrigeait un instant après : un message faux et un second rafraîchissement. Qui, de la fiche
         // ou des formations, répond le premier dépend de la charge : on ouvre la fiche plusieurs fois.
         fun present(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -188,7 +188,7 @@ class ChargementLiseuseTest {
             }
             val ou = "ouverture $essaiNo, image $image"
             assertTrue("$ou : « Au répertoire de » dès la première image", present("repertoire:${DonneesEssai.HARMONIE}"))
-            assertTrue("$ou : « Ces choix valent pour Harmonie… » dès la première image", texte("Ces choix valent pour Harmonie de démonstration."))
+            assertTrue("$ou : « Pour Harmonie… » dès la première image", texte("Pour Harmonie de démonstration"))
             assertTrue("$ou : jamais « toutes vos formations » en venant d'une formation", !texte("toutes vos formations"))
         }
     }
@@ -288,14 +288,14 @@ class ChargementLiseuseTest {
         // bouton, ni bouger quand le reste s'affiche.
         relancerEnScene()
         ouvrir { EcranBibliotheque(navigateur) }
-        assertTrue("première image : le catalogue n'est pas encore lu", !present("rubrique:" + Rubriques.ACCUEIL))
+        assertTrue("première image : le catalogue n'est pas encore lu", !present("accueil"))
         assertTrue("première image : le repère « Mode scène »", present("repere-scene"))
         assertTrue("première image : sa sortie", present("quitter-scene"))
         assertTrue("première image : « Reprendre »", present("reprendre-scene"))
         val avant = haut("reprendre-scene")
-        jusqua("rubriques", { image ->
+        jusqua("accueil", { image ->
             assertEquals("image $image : « Reprendre » ne bouge pas", avant, haut("reprendre-scene"))
-        }) { present("rubrique:" + Rubriques.ACCUEIL) }
+        }) { present("accueil") }
         assertEquals("un seul repère", 1, compose.onAllNodesWithTag("repere-scene", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithTag("reprendre-scene").performClick()
         assertEquals("Concert de Noël, 3/5, page 2", DonneesEssai.CONCERT_DU_JOUR, (navigateur.routes.last() as RouteLecture).setlist)
@@ -339,7 +339,7 @@ class ChargementLiseuseTest {
             if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
             val image = jusqua("ouverture $essaiNo", { image ->
                 assertTrue("ouverture $essaiNo, image $image : la tablette est reliée", !ecrit(MessagesEtat.TEXTE_PAS_APPAIREE))
-            }) { present("rubrique:" + Rubriques.ACCUEIL) }
+            }) { present("accueil") }
             for (bandeau in listOf("bandeau:etat", "bandeau-annotations", "bandeau-nas")) {
                 assertTrue("ouverture $essaiNo, image $image : $bandeau dès la première image", present(bandeau))
             }
@@ -349,11 +349,33 @@ class ChargementLiseuseTest {
     @Test
     fun `recents - jamais aucune partition ouverte recemment a tort`() {
         ouvrir { EcranBibliotheque(navigateur) }
-        jusqua("rubriques") { present("rubrique:" + Rubriques.RECENTS) }
-        compose.onNodeWithTag("rubrique:" + Rubriques.RECENTS).performClick()
+        jusqua("accueil") { present("accueil") }
+        compose.onNodeWithTag("rubrique:" + Rubriques.TOUTES).performClick()
+        jusqua("filtres") { present("filtre:" + Rubriques.RECENTS) }
+        compose.onNodeWithTag("filtre:" + Rubriques.RECENTS).performClick()
         jusqua("récentes", { image ->
-            assertTrue("image $image : des partitions ont été ouvertes récemment", !ecrit("Aucune partition ouverte récemment"))
-        }) { !present("accueil") && ecrit("Marche de Radetzky") }
+            assertTrue("image $image : des partitions ont été ouvertes récemment", !ecrit("Aucune partition récente"))
+        }) { !present("toutes") && ecrit("Marche de Radetzky") }
+    }
+
+    @Test
+    fun `choix d'une formation - un panneau pose d'un coup, sans glissement`() {
+        ouvrir { EcranBibliotheque(navigateur) }
+        jusqua("accueil") { present("accueil") }
+        compose.onNodeWithTag("rubrique:" + Rubriques.FORMATIONS).performClick()
+        jusqua("formation") { ecrit("Maple Leaf Rag") && !present("accueil") }
+        compose.onNodeWithTag("rubrique:" + Rubriques.FORMATIONS).performClick()
+        jusqua("panneau") { present("feuille-formations") }
+        val place = haut("feuille-formations")
+        val premiere = textes()
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals("image $it : le panneau est à sa place d'emblée", place, haut("feuille-formations"))
+        }
+        assertEquals(premiere, textes())
+        compose.onNodeWithTag("rubrique:" + Rubriques.formation(DonneesEssai.HARMONIE)).performClick()
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("il disparaît d'un coup", !present("feuille-formations"))
     }
 
     // ------------------------------------------------------------------ Éditeur, recherche, synchronisation
@@ -415,22 +437,50 @@ class ChargementLiseuseTest {
     }
 
     @Test
+    fun `Plus - la page arrive d'un coup, avec toutes ses valeurs`() {
+        // La place prise et la place libre se mesurent hors du fil de l'écran : arrivées après la page, elles la feraient
+        // redessiner, et la ligne « Tablette » grandirait sous le doigt.
+        var ouverture by mutableStateOf(0)
+        ouvrir({ ouverture }) { PagePlus(ValeurRubrique("À jour, 18 h 30"), 1, navigateur) }
+        repeat(10) { essaiNo ->
+            ouverture = essaiNo
+            if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
+            val image = jusqua("ouverture $essaiNo", {}) { present("rangee:SYNCHRONISATION") }
+            val premiere = textes()
+            repeat(40) {
+                compose.mainClock.advanceTimeByFrame()
+                Thread.sleep(5)
+            }
+            assertEquals("ouverture $essaiNo, image $image : la page arrive complète", premiere, textes())
+            compose.onNodeWithText("Suivante").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            val seconde = textes()
+            assertTrue("ouverture $essaiNo : la place libre est écrite", seconde.any { "libres" in it })
+            repeat(20) {
+                compose.mainClock.advanceTimeByFrame()
+                Thread.sleep(5)
+            }
+            assertEquals("ouverture $essaiNo : la seconde page aussi", seconde, textes())
+        }
+    }
+
+    @Test
     fun `synchronisation - l'ecran arrive d'un coup, jamais tout est envoye a tort`() {
         // Une annotation attend d'être envoyée, une modification a été refusée, un PDF manque : l'écran ne
-        // dit pas d'abord « Tout est envoyé au NAS », « Aucune synchronisation réussie » ni « 0 partition ».
+        // dit pas d'abord « Tout est envoyé au NAS », « Pas encore de synchronisation réussie » ni « 0 partition ».
         val c = essai.conteneur
         c.coffre.enregistrer("jeton-essai")
         EssaiBibliotheque.annotationAncienne(c)
         c.depot.ajouterRejet(Rejet("x", "favori", null, "objet_efface", "Cet objet n'existe plus sur le NAS.", "{}", "2026-12-21T17:00:00Z"))
         var ouverture by mutableStateOf(0)
-        ouvrir({ ouverture }) { EcranEtatSynchro(navigateur) }
+        ouvrir({ ouverture }) { EcranRubrique(Rubrique.SYNCHRONISATION, navigateur) }
         repeat(10) { essaiNo ->
             ouverture = essaiNo
             if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
             val image = jusqua("ouverture $essaiNo", { image ->
                 val ou = "ouverture $essaiNo, image $image"
                 assertTrue("$ou : une annotation attend", !ecrit("Tout est envoyé au NAS"))
-                assertTrue("$ou : la tablette a déjà synchronisé", !ecrit("Aucune synchronisation réussie"))
+                assertTrue("$ou : la tablette a déjà synchronisé", !ecrit("Pas encore de synchronisation réussie"))
                 assertTrue("$ou : la tablette est reliée", !ecrit(MessagesEtat.TEXTE_PAS_APPAIREE))
             }) { present("etat:synchroniser") }
             val premiere = textes()
@@ -449,6 +499,58 @@ class ChargementLiseuseTest {
         }
         assertTrue(ecrit("n'a pas pu être compté"))
         assertTrue(!ecrit("Tout est envoyé au NAS"))
-        assertTrue(!ecrit("Toutes les partitions prévues sont sur la tablette"))
+        // Sans le compte de ce qui manque, l'écran dit seulement ce qui est là.
+        assertTrue(ecrit("3 partitions"))
+        assertTrue(!ecrit("à recevoir"))
+    }
+}
+
+/** La colonne de gauche sur une liseuse couchée (840 dp et plus) : elle aussi arrive d'un coup. */
+@RunWith(AndroidJUnit4::class)
+class ChargementLiseuseCoucheeTest {
+    @get:Rule
+    val regle = RegleCapture(ProfilsCapture.LISEUSE, qualificatifs = "w936dp-h702dp-land-xhdpi")
+
+    private val compose get() = regle.compose
+    private lateinit var essai: ConteneurEssai
+    private val navigateur = NavigateurEnregistreur()
+    private val montage = MontageEssai()
+
+    @Before
+    fun preparer() {
+        essai = ConteneurEssai.creer(ProfilsCapture.LISEUSE.profil)
+        DonneesEssai.remplir(essai.conteneur)
+    }
+
+    @After
+    fun fermer() {
+        compose.mainClock.autoAdvance = true
+        montage.demonter(compose)
+        essai.fermer()
+    }
+
+    @Test
+    fun `accueil - les rubriques arrivent d'un coup, avec les formations et la date`() {
+        // Sans cela, la colonne montre d'abord « Accueil », « Morceaux »… puis les formations s'y
+        // insèrent : deux rafraîchissements sur une liseuse, et « Morceaux » et « Setlists » descendent
+        // sous le doigt qui allait les toucher.
+        val formation = "rubrique:" + Rubriques.formation(DonneesEssai.HARMONIE)
+        fun present(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        compose.mainClock.autoAdvance = false
+        regle.afficher { montage.Contenu { CompositionLocalProvider(LocalConteneur provides essai.conteneur) { EcranBibliotheque(navigateur) } } }
+        val fin = System.currentTimeMillis() + 10_000
+        var image = 0
+        while (!present("rubrique:" + Rubriques.ACCUEIL)) {
+            assertFalse("image $image : pas de « Plus » avant les autres rubriques", present("rubrique:" + Rubriques.PLUS))
+            assertTrue("aucune rubrique affichée après $image images", System.currentTimeMillis() < fin)
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(2)
+            image++
+        }
+        assertTrue("image $image : la première image des rubriques montre déjà les formations", present(formation))
+        assertTrue(
+            "image $image : la première image montre déjà la date, en haut de la page",
+            compose.onAllNodesWithText("Lundi 21 décembre", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 }

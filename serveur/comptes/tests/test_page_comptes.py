@@ -61,16 +61,16 @@ class ApresUneRestaurationTests(Page):
     def test_bandeau_jusqu_a_la_confirmation(self):
         self.assertNotContains(self.client.get(self.url), "sauvegarde a été restaurée")
         Reglage.ecrire(Reglage.COMPTES_A_VERIFIER, "2026-12-21")
-        self.assertContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes.")
+        self.assertContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes")
         self.assertContains(self.client.get(self.url), "Une sauvegarde a été restaurée le 21 décembre 2026.")
         self.client.post(self.url, {"action": "comptes_verifies"})
         self.assertNotContains(self.client.get(self.url), "sauvegarde a été restaurée")
-        self.assertNotContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes.")
+        self.assertNotContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes")
 
     def test_rien_pour_un_simple_utilisateur(self):
         Reglage.ecrire(Reglage.COMPTES_A_VERIFIER, "2026-12-21")
         self.client.force_login(self.sacha)
-        self.assertNotContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes.")
+        self.assertNotContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes")
         self.client.post(self.url, {"action": "comptes_verifies"})
         self.assertEqual(Reglage.lire(Reglage.COMPTES_A_VERIFIER), "2026-12-21")
 
@@ -325,7 +325,7 @@ class QuiVoitCetteFormationTests(Page):
     def test_cocher_et_decocher(self):
         page = self.client.get(self.adresse)
         self.assertContains(page, f'value="{self.sacha.pk}" checked')
-        self.assertContains(page, "Ils voient toutes les formations : Camille.")
+        self.assertContains(page, "Ils voient tout : Camille<")
         self.client.post(self.adresse, {"vus": self.sacha.pk})
         self.assertEqual(self.formations(self.sacha), set())
         reponse = self.client.post(self.adresse, {"comptes": self.sacha.pk}, follow=True)
@@ -334,7 +334,7 @@ class QuiVoitCetteFormationTests(Page):
 
     def test_le_pupitre_est_rappele(self):
         creer_pupitre(self.harmonie, self.sacha, "Trompette")
-        self.assertContains(self.client.get(self.adresse), "Joue : Trompette")
+        self.assertContains(self.client.get(self.adresse), '<span class="valeur">Trompette</span>')
 
     def test_confirmation_avant_un_concert(self):
         self.concert()

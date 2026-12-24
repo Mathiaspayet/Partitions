@@ -26,8 +26,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +44,8 @@ import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
+import fr.partitions.lecteur.ui.reglages.EcranRubrique
+import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.noyau.modeles.Minutage
 import fr.partitions.noyau.navigation.Commande
 import fr.partitions.noyau.navigation.ContextePartie
@@ -156,8 +160,8 @@ class CapturesTournePageTest(private val profil: ProfilsCapture) {
                 appareil = "pedale-essai",
             ),
         )
-        avecConteneur { EcranPedale(NavigateurInerte) }
-        capture.compose.onNodeWithTag("ecran:Pédale et tourne-page").assertExists()
+        avecConteneur { EcranRubrique(Rubrique.TOURNE_PAGE, NavigateurInerte) }
+        capture.compose.onNodeWithTag("ecran:Tourne-page").assertExists()
         capture.photographier("tournepage-reglages-pedale")
         // « Apprendre » attend une touche pour l'action, puis l'écrit.
         capture.compose.onNode(hasText("Apprendre") and hasAnyAncestor(hasTestTag("action:MORCEAU_SUIVANT"))).performScrollTo().performClick()
@@ -166,28 +170,48 @@ class CapturesTournePageTest(private val profil: ProfilsCapture) {
         banc.attendre { it.pedale.affectations[KeyEvent.KEYCODE_SPACE] == ActionPedale.MORCEAU_SUIVANT }
     }
 
+    /** Les trois parties de la rubrique : à la suite sur la tablette, une page chacune sur la liseuse. */
+    private fun ouvrirTournePage(page: Int, repere: String) {
+        avecConteneur { EcranRubrique(Rubrique.TOURNE_PAGE, NavigateurInerte) }
+        if (profil == ProfilsCapture.LISEUSE) {
+            // Le bouton de page (la carte d'essai montre aussi « Suivante »).
+            repeat(page) { capture.compose.onNode(hasText("Suivante") and hasClickAction()).performClick() }
+        }
+        capture.compose.onNodeWithTag(repere).performScrollTo()
+    }
+
     @Test
     fun reglagesToucher() {
-        avecConteneur { EcranPedale(NavigateurInerte, RubriqueTournePage.TOUCHER) }
+        ouvrirTournePage(1, "zones-balayage")
         capture.photographier("tournepage-reglages-toucher")
-        capture.compose.onNodeWithTag("pedale-seulement").performClick()
-        banc.attendre { it.pedaleSeulementEnScene }
+        capture.compose.onNodeWithTag("sens:VERTICAL").performClick()
+        capture.compose.onNodeWithTag("zones-balayage").performScrollTo().performClick()
+        banc.attendre { !it.zones.balayage }
+        capture.compose.onNodeWithTag("zones-actives").performScrollTo().performClick()
+        banc.attendre { !it.zones.actives }
     }
 
     @Test
-    fun reglagesTete() {
+    fun reglagesAutresGestes() {
         val appli = ApplicationProvider.getApplicationContext<android.app.Application>()
         shadowOf(appli.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, true)
-        avecConteneur { EcranPedale(NavigateurInerte, RubriqueTournePage.TETE) }
-        capture.photographier("tournepage-reglages-tete")
-    }
-
-    @Test
-    fun reglagesMinute() {
         runBlocking { conteneur.reglages.modifier { it.copy(tourneMinute = true, vitesseMinutePourcent = 90) } }
         banc.attendre { it.tourneMinute }
-        avecConteneur { EcranPedale(NavigateurInerte, RubriqueTournePage.MINUTE) }
-        capture.photographier("tournepage-reglages-minute")
+        shadowOf(appli).grantPermissions(android.Manifest.permission.CAMERA)
+        ouvrirTournePage(2, "vitesse-minute")
+        capture.compose.onNodeWithText("Volume − : page suivante. Volume + : précédente.").assertExists()
+        // De quoi se décider d'abord ; le geste à faire une fois allumé.
+        capture.compose.onNodeWithText("Aucune image n'est enregistrée").assertExists()
+        capture.compose.onNodeWithTag("reglage-tete").performScrollTo().performClick()
+        banc.attendre { it.gesteTete }
+        capture.compose.onNodeWithText("Tête à droite : page suivante. À gauche : précédente.").assertExists()
+        capture.compose.onNodeWithTag("vitesse-minute").performScrollTo()
+        capture.photographier("tournepage-reglages-gestes")
+        if (profil == ProfilsCapture.LISEUSE) {
+            // « − » et « + » à la place du curseur, qui redessinerait l'écran sans arrêt.
+            capture.compose.onNodeWithContentDescription("Diminuer : Vitesse").performClick()
+            banc.attendre { it.vitesseMinutePourcent == 85 }
+        }
     }
 
     /** Un lecteur d'essai : page factice, navigation du noyau, tourne-page minuté en bas. */

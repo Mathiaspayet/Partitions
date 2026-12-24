@@ -169,6 +169,12 @@
       const dialogue = document.getElementById(ouvrir.getAttribute("data-ouvrir-dialogue"));
       if (dialogue && typeof dialogue.showModal === "function") {
         evenement.preventDefault();
+        // Ouvert depuis un menu : il se replie, et le curseur revient sur son bouton quand on ferme le dialogue.
+        const menu = ouvrir.closest("details.deroulant[open]");
+        if (menu) {
+          menu.querySelector("summary").focus();
+          menu.removeAttribute("open");
+        }
         dialogue.showModal();
       }
       return;
@@ -297,9 +303,8 @@
       const actif = !!(formation && formation.value);
       statut.disabled = !actif;
       if (!actif) statut.value = "";
-      // L'indication « Choisissez d'abord une formation » ne reste que tant que le filtre est grisé.
-      const etiquette = statut.closest("label");
-      if (etiquette) etiquette.title = actif ? "" : "Choisissez d'abord une formation";
+      // Tant que le filtre est grisé, son premier choix dit pourquoi.
+      statut.options[0].textContent = actif ? "Tous" : "Par formation";
     });
   }
 
@@ -400,6 +405,9 @@
       window.visualViewport.addEventListener("resize", suivreLeClavier);
       window.visualViewport.addEventListener("scroll", suivreLeClavier);
     }
+    // « /comptes/#ajouter » : la rangée visée s'ouvre.
+    const visee = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (visee && visee.matches("details[data-ouvrir-ancre]")) visee.open = true;
     montrerMessages();
     // Un formulaire renvoyé avec ses erreurs dans un dialogue : le dialogue se rouvre tout seul.
     document.querySelectorAll("dialog[data-ouvrir]").forEach(function (dialogue) {
@@ -467,5 +475,6 @@
     message: message,
     confirmer: confirmer,
     ErreurRequete: ErreurRequete,
+    majStatutFormation: majStatutFormation,
   };
 })();

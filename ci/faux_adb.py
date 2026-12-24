@@ -50,6 +50,7 @@ from essai_appli_publiee import PAQUET, Textes  # noqa: E402
 LARGEUR, HAUTEUR = 320, 640  # l'écran d'un émulateur créé sans modèle d'appareil
 LIGNE = 90  # hauteur d'un élément à l'écran
 VISIBLES = 12  # éléments visibles à la fois : le reste demande de défiler
+HAUT_BARRE = 20 + (VISIBLES - 1) * LIGNE  # la barre du bas, posée sur le dernier
 
 
 def t(nom: str, *valeurs: object) -> str:
@@ -196,7 +197,7 @@ class Tablette:
         return [("Estimation de la taille…",), *elements] if decale else elements
 
     def ecran_bienvenue(self, _):
-        return [(t("premierlancement_bienvenue_titre"),), (t("premierlancement_commencer"), "aller:liaison")]
+        return [(t("premierlancement_bienvenue_relier"),), (t("premierlancement_commencer"), "aller:liaison")]
 
     def ecran_liaison(self, _):
         if self.e["jeton"]:
@@ -218,10 +219,10 @@ class Tablette:
 
     def ecran_liseuse(self, _):
         choix = [(t("premierlancement_liseuse_oui"), "rien"), (t("premierlancement_liseuse_non"), "rien")]
-        return choix + self.etape("premierlancement_liseuse_question", "aller:perimetre")
+        return choix + self.etape("premierlancement_etape_ecran", "aller:perimetre")
 
     def ecran_perimetre(self, _):
-        return self.etape("premierlancement_perimetre_question", "aller:npd")
+        return self.etape("premierlancement_etape_perimetre", "aller:npd")
 
     def ecran_npd(self, _):
         return self.etape("premierlancement_npd_question", "aller:batterie", passer=True)
@@ -237,12 +238,12 @@ class Tablette:
         ]
 
     def ecran_pedale(self, _):
-        return [(t("tournepage_titre"),), (t("tournepage_pedale_titre"),), (t("tournepage_pedale_pas_a_pas"), "aller:assistant:1")]
+        return [("Tourne-page",), (t("tournepage_pedale_pas_a_pas"), "aller:assistant:1"), (t("tournepage_pedale_touches"),)]
 
     def ecran_assistant(self, numero):
         if numero == "3":
-            return [(t("tournepage_titre"),), (t("tournepage_assistant_pret"),), (t("tournepage_assistant_terminer"), "aller:pedale")]
-        return [(t("tournepage_titre"),), (t("tournepage_assistant_etape", numero),), (t("tournepage_assistant_attente"),)]
+            return [("Tourne-page",), (t("tournepage_assistant_pret"),), (t("tournepage_assistant_terminer"), "aller:pedale")]
+        return [("Tourne-page",), (t("tournepage_assistant_etape", numero),), (t("tournepage_assistant_attente"),)]
 
     def ecran_synchro_finie(self, _):
         if self.e["donnees_mobiles"]:  # les partitions attendent le Wi-Fi (architecture §12.4)
@@ -250,21 +251,24 @@ class Tablette:
         return [(t("synchro_terminee_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
 
     def ecran_bibliotheque(self, _):
+        # La barre du bas est là dès la première image, avant que la base ait répondu.
+        onglets = {"accueil": "accueil", "formations": "", "setlists": "setlists", "morceaux": "toutes", "plus": "plus"}
+        barre = [(t(f"accueil_onglet_{nom}"), f"choisir:{cle}" if cle else "rien", {"barre": True}) for nom, cle in onglets.items()]
         if self.e["chargement"]:
-            return [(t("bibliotheque_titre"),), ("Chargement…",)]
-        etat = t("bibliotheque_synchronisee", "à l'instant")
-        tete = [(t("bibliotheque_titre"),), (f"{self.e['nom']} · {etat}",)]
-        if self.e.get("nas_absent"):
-            tete.append((t("bibliotheque_nas_injoignable"),))
-        liens = [
-            (t("bibliotheque_rubrique_toutes"), "toutes"),
-            (t("bibliotheque_lien_setlists"), "ouvrir:setlists"),
-            (t("bibliotheque_lien_synchro"), "rien"),
-            (t("bibliotheque_lien_reglages"), "ouvrir:reglages"),
-            (t("bibliotheque_lien_aide"), "ouvrir:aide"),
-        ]
-        liste = self.e["oeuvres"] if self.e["rubrique"] == "toutes" else []
-        return tete + liens + [(o["titre"], f"lire:{i}", {"defile": True}) for i, o in enumerate(liste)]
+            return [("Chargement…",), *barre]
+        rubrique = self.e["rubrique"]
+        if rubrique == "setlists":
+            return [(t("setlists_nouvelle"), "rien"), *((s, f"ouvrir:setlist:{s}") for s in self.e["setlists"]), *barre]
+        if rubrique == "toutes":
+            return barre + [(o["titre"], f"lire:{i}", {"defile": True}) for i, o in enumerate(self.e["oeuvres"])]
+        if rubrique == "plus":
+            # « Aide » se lit d'abord à moitié sous la barre : la toucher là ouvrirait un onglet.
+            ouvrent = {"Synchronisation": "ouvrir:synchronisation", "Tourne-page": "ouvrir:rubrique:Tourne-page", "Aide": "ouvrir:aide", "À propos": "ouvrir:rubrique:À propos"}
+            rubriques = ("Lecture", "Tourne-page", "Annotations", "Mode scène", "Apparence", "Partitions gardées", "Tablette", "Aide", "À propos")
+            etat = t("accueil_synchro_nas") if self.e.get("nas_absent") else t("accueil_synchro_a_jour", "18 h 30")
+            page = [("Synchronisation", ouvrent["Synchronisation"]), (etat, "rien"), *((r, ouvrent.get(r, "rien")) for r in rubriques)]
+            return [(t("accueil_onglet_plus"),), (self.e["nom"],), *((*x, {"defile": True}) for x in page), *barre]
+        return [("Jeudi 24 décembre",), *([(t("bibliotheque_nas_injoignable"),)] if self.e.get("nas_absent") else []), *barre]
 
     def ecran_lecteur(self, _):
         lecture = self.e["lecture"]
@@ -286,16 +290,12 @@ class Tablette:
             return barre + pastille
         return [(repere,), *pastille]
 
-    def ecran_setlists(self, _):
-        return [(t("setlists_titre"),), (t("setlists_nouvelle"), "rien"), *((s, f"ouvrir:setlist:{s}") for s in self.e["setlists"])]
-
     def ecran_setlist(self, titre):
         morceaux = [(m["titre"], "rien") for m in self.e["setlists"][titre]]
         return [(titre,), (t("setlists_prete"),), (t("setlists_jouer"), f"jouer:{titre}"), *morceaux]
 
-    def ecran_reglages(self, _):
-        rubriques = ("Affichage", "Tourne-page", "Synchronisation", "À propos")
-        return [(t("reglages_titre"),), *((r, f"ouvrir:rubrique:{r}") for r in rubriques)]
+    def ecran_synchronisation(self, _):
+        return [("Synchronisation",), (t("etat_synchroniser"), "rien"), (t("etat_relier"), "ouvrir:appairage")]
 
     def ecran_rubrique(self, nom):
         if nom == "À propos":
@@ -304,12 +304,11 @@ class Tablette:
             # Le geste de la tête est tout en bas de la rubrique.
             autres = [(f"Autre réglage {i}", "rien", {"defile": True}) for i in range(14)]
             tete = (t("tournepage_tete_reglage"), "tete", {"defile": True, "coche": self.e["tete"]})
-            return [(nom,), (t("tournepage_pedale_titre"),), *autres, tete]
-        return [(nom,), ("Relier à nouveau au NAS", "ouvrir:appairage")]
+            return [(nom,), (t("tournepage_pedale_pas_a_pas"), "rien"), *autres, tete]
+        raise KeyError(nom)
 
     def ecran_aide(self, _):
-        phrase = "Ces pages se lisent sans réseau. Certaines parlent du site du NAS, à ouvrir sur un ordinateur."
-        return [(t("aide_titre"),), (phrase,), ("Utiliser une pédale tourne-page", "ouvrir:sujet")]
+        return [(t("aide_titre"),), ("Bien démarrer", "rien"), ("Utiliser une pédale tourne-page", "ouvrir:sujet")]
 
     def ecran_sujet(self, _):
         return [("Utiliser une pédale tourne-page",), ("Une pédale Bluetooth (AirTurn, PageFlip, Donner…) tourne les pages",), ("Pendant la lecture",)]
@@ -317,12 +316,19 @@ class Tablette:
     # --- L'image et l'arbre ---
 
     def places(self):
-        """Chaque élément visible, avec sa place à l'écran. Les éléments « defile » glissent sous les autres."""
+        """
+        Chaque élément visible, avec sa place à l'écran. Les éléments « defile » glissent sous les autres. Ceux de
+        la « barre » du bas sont côte à côte et flottent par-dessus la dernière ligne, qui défile jusqu'à en sortir.
+        """
         elements = self.elements()
-        fixes = [x for x in elements if not (len(x) > 2 and x[2].get("defile"))]
+        barre = [x for x in elements if len(x) > 2 and x[2].get("barre")]
         liste = [x for x in elements if len(x) > 2 and x[2].get("defile")]
+        fixes = [x for x in elements if x not in barre and x not in liste]
+        for i, x in enumerate(barre):
+            large = (self.largeur - 40) // len(barre)
+            yield x, (20 + i * large, HAUT_BARRE, 20 + (i + 1) * large, HAUT_BARRE + LIGNE)
         place = VISIBLES - len(fixes)
-        depart = min(self.e["defilement"], max(0, len(liste) - place))
+        depart = min(self.e["defilement"], max(0, len(liste) - place + bool(barre)))
         for i, x in enumerate(fixes + liste[depart : depart + place]):
             yield x, (20, 20 + i * LIGNE, self.largeur - 20, 20 + i * LIGNE + LIGNE - 10)
 
@@ -353,7 +359,9 @@ class Tablette:
                 options = reste[1] if len(reste) > 1 else {}
                 bornes = f"[{x0},{y0}][{x1},{y1}]"
                 champ = "content-desc" if options.get("description") else "text"
-                contenu = f'<node {champ}={quoteattr(texte)} package="{PAQUET}" enabled="true" bounds="{bornes}"/>'
+                # Le nom d'un onglet est sous son icône : il n'occupe que le bas de son bouton.
+                nom = f"[{x0},{y1 - 26}][{x1},{y1 - 4}]" if options.get("barre") else bornes
+                contenu = f'<node {champ}={quoteattr(texte)} package="{PAQUET}" enabled="true" bounds="{nom}"/>'
                 if reste:
                     # Comme Compose : le bouton est un élément sans texte, grisé ou non, qui contient son texte.
                     actif, coche = (str(options.get(nom, defaut)).lower() for nom, defaut in (("actif", True), ("coche", False)))
@@ -421,6 +429,8 @@ class Tablette:
             self.agir("fermer_lecteur")
         elif code == 4 and len(self.e["pile"]) > 1:
             self.revenir()
+        elif code == 4 and ecran == "bibliotheque" and self.e["rubrique"] != "accueil":
+            self.e["rubrique"] = "accueil"
         elif code == 4:
             self.e["au_premier_plan"] = False  # « retour » depuis la bibliothèque : on sort de l'appli
         elif ecran == "lecteur" and str(code) in self.e["pedale"]:
@@ -490,8 +500,8 @@ class Tablette:
             self.montrer("synchro_finie", remplacer=True)
         elif verbe == "bibliotheque":
             self.e.update(termine=True, pile=["bibliotheque"])
-        elif verbe == "toutes":
-            self.e.update(rubrique="toutes", defilement=0)
+        elif verbe == "choisir":
+            self.e.update(rubrique=reste, defilement=0)
         elif verbe == "lire":
             self.lire([self.e["oeuvres"][int(reste)]], setlist=False)
         elif verbe == "jouer":

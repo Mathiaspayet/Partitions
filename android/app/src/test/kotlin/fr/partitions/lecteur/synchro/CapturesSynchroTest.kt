@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.appairage.EcranAppairage
 import fr.partitions.lecteur.donnees.LigneJournal
@@ -22,7 +21,6 @@ import fr.partitions.lecteur.maj.MiseAJour
 import fr.partitions.lecteur.premierlancement.EcranPremierLancement
 import fr.partitions.lecteur.premierlancement.EtapePremierLancement
 import fr.partitions.lecteur.ui.etat.BandeauEtat
-import fr.partitions.lecteur.ui.etat.ConfirmationEtat
 import fr.partitions.lecteur.ui.etat.ContenuEtatSynchro
 import fr.partitions.lecteur.ui.etat.DonneesEtatSynchro
 import fr.partitions.lecteur.ui.etat.MessageEtat
@@ -178,7 +176,7 @@ class CapturesSynchroTest(private val profil: ProfilsCapture) {
             rejet(1, "favori", "Ce favori existait déjà.", "2026-12-12T10:00:00Z", vu = "2026-12-12T11:00:00Z"),
         ),
         fichiers = ResumeFichiers(
-            presents = 184, octets = 2_430_000_000, manquants = 2, placeLibre = 21_400_000_000,
+            presents = 184, octets = 2_430_000_000, manquants = 2,
             difficultes = listOf(SuiteAppli.TEXTE_INTROUVABLE to 1),
         ),
         setlists = listOf(
@@ -190,9 +188,6 @@ class CapturesSynchroTest(private val profil: ProfilsCapture) {
             LigneJournal(3, "2026-12-21T16:41:00Z", "attention", "Une modification refusée par le NAS : gardée sur la tablette."),
             LigneJournal(2, "2026-12-20T19:05:00Z", "info", "Partition reçue envoyée au NAS : Valse en la mineur.pdf"),
         ),
-        versionNom = "1.4.0",
-        versionCode = 14,
-        nomTablette = "Tablette de Camille",
         compte = "Camille",
     )
 
@@ -207,31 +202,6 @@ class CapturesSynchroTest(private val profil: ProfilsCapture) {
     @Test
     fun etatDeconnectee() = capture.capturer("etat-synchro-deconnectee") {
         ContenuEtatSynchro(donnees(MessageEtat(MessagesEtat.TEXTE_JETON_REFUSE, TonBandeau.ATTENTION, "Relier de nouveau", RouteAppairage())).copy(rejets = emptyList(), appairee = false))
-    }
-
-    @Test
-    fun etatConfirmations() {
-        capture.afficher {
-            ContenuEtatSynchro(
-                donnees().copy(rejets = emptyList(), setlists = emptyList(), journal = emptyList()),
-                confirmation = ConfirmationEtat.Effacement(nonEnvoyes = 4),
-            )
-        }
-        // La confirmation est en bas de l'écran : on la fait défiler jusqu'à elle, comme le ferait l'appui.
-        capture.compose.onNodeWithTag("etat:confirmer-effacement").performScrollTo()
-        capture.photographier("etat-synchro-confirmations")
-    }
-
-    @Test
-    fun etatLiberation() {
-        capture.afficher {
-            ContenuEtatSynchro(
-                donnees().copy(rejets = emptyList(), setlists = emptyList(), journal = emptyList()),
-                confirmation = ConfirmationEtat.Liberation(RetraitFichiers.Bilan(7, 312_000_000, false)),
-            )
-        }
-        capture.compose.onNodeWithTag("etat:confirmer-liberation").performScrollTo()
-        capture.photographier("etat-synchro-liberer")
     }
 
     @Test

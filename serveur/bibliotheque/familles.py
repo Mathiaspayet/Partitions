@@ -9,7 +9,7 @@ instrument : tout vient de Instrument.groupe, que la page des instruments et Cla
     presents = groupes_presents(toutes_les_parties, instruments)     # le sélecteur
     miens = mes_groupes(pupitres, instruments, profil, ensemble)
     groupes = groupes_choisis(choix, miens, presents)                # None : toutes les parties
-    parties_montrees(parties_du_morceau, instruments, groupes, ma_partie)
+    parties_montrees(parties_du_morceau, instruments, groupes, ma_partie, mes_instruments(pupitres, ...))
 
 « instruments » est toujours le dictionnaire {uuid: donnees} de TOUS les instruments : les libellés courts
 dépendent de la famille entière.
@@ -47,14 +47,26 @@ def groupes_presents(parties, instruments):
     )
 
 
+def _pupitres_d_ici(pupitres, utilisateur, ensemble):
+    """Les pupitres de la personne dans cette formation ; aucun ici : tous les siens."""
+    siens = [p for p in pupitres if p.get("utilisateur") == utilisateur and not p.get("supprime")]
+    return [p for p in siens if ensemble and p.get("ensemble") == ensemble] or siens
+
+
 def mes_groupes(pupitres, instruments, utilisateur, ensemble=None):
     """
     Les familles que la personne joue dans cette formation ; sans pupitre ici, celles de tous ses pupitres.
     Liste vide : elle n'a aucun pupitre, on lui montre tout.
     """
-    siens = [p for p in pupitres if p.get("utilisateur") == utilisateur and not p.get("supprime")]
-    ici = [p for p in siens if ensemble and p.get("ensemble") == ensemble]
-    return _dans_l_ordre_du_conducteur({p.get("instrument") for p in ici or siens}, instruments)
+    siens = _pupitres_d_ici(pupitres, utilisateur, ensemble)
+    return _dans_l_ordre_du_conducteur({p.get("instrument") for p in siens}, instruments)
+
+
+def mes_instruments(pupitres, instruments, utilisateur, ensemble=None):
+    """Les instruments (uuid) des mêmes pupitres : ceux d'un pupitre principal, puis dans l'ordre du conducteur."""
+    siens = [p for p in _pupitres_d_ici(pupitres, utilisateur, ensemble) if p.get("instrument") in instruments]
+    siens.sort(key=lambda p: (not p.get("principal"), instruments[p["instrument"]].get("ordre") or 0, p["instrument"]))
+    return list(dict.fromkeys(p["instrument"] for p in siens))
 
 
 def groupes_choisis(choix, miens, presents):
@@ -77,23 +89,51 @@ def _numero(partie):
     return min(numeros, default=0)
 
 
-def _cle_de_tri(partie, instruments):
+def instrument_de_depart(ma_partie, instruments, groupes, mes_instruments=()):
+    """
+    L'instrument d'où partent les autres parties d'un morceau : celui de ma partie, sinon le premier des miens, s'il est
+    d'une famille montrée. None (une autre famille, toutes les parties, aucun pupitre) : l'ordre du conducteur.
+    ma_partie : ses données, ou None ; mes_instruments : résultat de mes_instruments().
+    """
+    if groupes is not None:
+        for uuid in ((ma_partie or {}).get("instrument"), *mes_instruments):
+            if uuid in instruments and groupe_de(instruments[uuid]) in groupes:
+                return instruments[uuid]
+    return None
+
+
+def rang_instrument(instrument, depart=None):
+    """
+    Clé de tri : l'instrument de départ, ceux de sa famille qui le suivent dans l'ordre du conducteur, ceux qui le
+    précèdent, puis les autres familles. Un alto lit « Ténor, Baryton, Soprano » : le soprano, rare, ne passe plus devant.
+    """
+    ordre = instrument.get("ordre") or 0
+    if depart is None or instrument["uuid"] == depart["uuid"]:
+        return (0, ordre)
+    if groupe_de(instrument) != groupe_de(depart):
+        return (3, ordre)
+    return (1 if ordre >= (depart.get("ordre") or 0) else 2, ordre)
+
+
+def _cle_de_tri(partie, instruments, depart):
     ordre, uuid = partie.get("ordre") or 0, str(partie["uuid"]).lower()
     instrument = instruments.get(partie.get("instrument"))
     if partie.get("type") == "conducteur":
         return (_RANG_CONDUCTEUR, 0, 0, ordre, uuid)
     if instrument is not None:
-        return (0, instrument.get("ordre") or 0, _numero(partie), ordre, uuid)
+        return (0, rang_instrument(instrument, depart), _numero(partie), ordre, uuid)
     if partie.get("type") in TYPES_SANS_INSTRUMENT:
         return (1 + TYPES_SANS_INSTRUMENT.index(partie["type"]), 0, 0, ordre, uuid)
     return (_RANG_AUTRE, 0, _numero(partie), ordre, uuid)
 
 
-def parties_montrees(parties, instruments, groupes, ma_partie=None):
+def parties_montrees(parties, instruments, groupes, ma_partie=None, mes_instruments=()):
     """
     Les parties d'un morceau à montrer, dans l'ordre :
     1. ma partie (résultat de §7.2 : uuid, TACET ou None), toujours, quelle que soit la famille choisie ;
-    2. celles des familles choisies, dans l'ordre du conducteur puis des pupitres ;
+    2. celles des familles choisies : les autres pupitres de mon instrument, les instruments de sa famille qui le
+       suivent dans l'ordre du conducteur, puis ceux qui le précèdent (rang_instrument) ; aucun instrument à moi dans
+       ces familles : l'ordre du conducteur ; pour un même instrument, l'ordre des pupitres ;
     3. les grilles, lead sheets et paroles qui ne sont à aucun instrument.
     Toutes les parties (groupes=None) : en plus, celles dont l'instrument n'est pas reconnu, et le conducteur
     en dernier. Les anciennes versions et la corbeille n'y sont jamais.
@@ -114,8 +154,9 @@ def parties_montrees(parties, instruments, groupes, ma_partie=None):
             return groupe_de(instrument) in groupes
         return partie.get("type") in TYPES_SANS_INSTRUMENT
 
+    depart = instrument_de_depart(mienne, instruments, groupes, mes_instruments)
     autres = [p for p in en_service if p is not mienne and a_montrer(p)]
-    autres.sort(key=lambda p: _cle_de_tri(p, instruments))
+    autres.sort(key=lambda p: _cle_de_tri(p, instruments, depart))
     montrees = ([mienne] if mienne is not None else []) + autres
     return {
         "ma_partie": mienne["uuid"] if mienne is not None else (TACET if ma_partie == TACET else None),

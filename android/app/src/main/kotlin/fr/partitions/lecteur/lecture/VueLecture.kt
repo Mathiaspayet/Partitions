@@ -6,7 +6,6 @@ import android.graphics.RectF
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,8 +35,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -59,7 +59,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -76,7 +75,10 @@ import fr.partitions.lecteur.commun.ZoomPage
 import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.lecteur.tournepage.pedaleDeconnectee
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlin.math.abs
@@ -213,21 +215,24 @@ fun VueLecture(
             }
         }
 
-        affichage.speciale?.let { PageSpecialeVue(it.titre, it.motif, encre) }
+        affichage.speciale?.let { PageSpecialeVue(it.titre, it.motif, affichage.theme) }
 
-        if (!annote) Repere(affichage, encre, Modifier.align(Alignment.TopEnd))
+        if (!annote) Repere(affichage, Modifier.align(Alignment.TopEnd))
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             if (!affichage.zoom.entier) {
                 // Au-dessus des outils d'annotation quand ils sont en bas.
                 val sousElle = with(LocalDensity.current) { max(0, barres.bas - hauteurBandeau).toDp() }
-                PastilleZoom(affichage.zoom, session::pageEntiere, annotations, Modifier.align(Alignment.CenterHorizontally).padding(bottom = sousElle + 8.dp))
+                val place = Modifier.align(Alignment.CenterHorizontally).padding(bottom = sousElle + 8.dp)
+                ApparenceDeLaPage(affichage.theme) { PastilleZoom(affichage.zoom, session::pageEntiere, annotations, place) }
             }
             if (affichage.retourLien) {
-                BoutonRetourLien(
-                    surClic = { controleur.commande(ActionLecture.RETOUR, SourceCommande.INTERFACE) },
-                    modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
-                )
+                ApparenceDeLaPage(affichage.theme) {
+                    BoutonRetourLien(
+                        surClic = { controleur.commande(ActionLecture.RETOUR, SourceCommande.INTERFACE) },
+                        modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
+                    )
+                }
             }
             Box(Modifier.onSizeChanged { hauteurBandeau = it.height }) {
                 if (bandeauVisible) {
@@ -239,7 +244,7 @@ fun VueLecture(
         val ligne = affichage.ligneCoupure
         // Page agrandie, la ligne n'est à l'écran que si l'on voit un peu des deux pages qu'elle sépare.
         val ligneVisible = affichage.pages.all { it.affichee.morceau.decoupe.hauteur > 0.0 }
-        if (ligne != null && ligne.modifiable && !enScene && ligneVisible) PoigneeCoupure(ligne, session)
+        if (ligne != null && ligne.modifiable && !enScene && ligneVisible) ApparenceDeLaPage(affichage.theme) { PoigneeCoupure(ligne, session) }
     }
 }
 
@@ -387,7 +392,7 @@ private fun Modifier.inverserSi(inverser: Boolean): Modifier {
 
 /** Une page plein écran d'une setlist : titre en gros, motif dessous (Pause, Tacet, Partition manquante…). */
 @Composable
-private fun PageSpecialeVue(titre: String, motif: String, encre: Color) {
+private fun PageSpecialeVue(titre: String, motif: String, theme: ThemeLecture) {
     Column(
         Modifier.fillMaxSize().padding(48.dp).testTag("page-speciale"),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
@@ -396,19 +401,19 @@ private fun PageSpecialeVue(titre: String, motif: String, encre: Color) {
         Text(
             titre,
             style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = encre,
+            fontWeight = Graisses.FORT,
+            color = Color(ThemesLecture.encre(theme)),
             textAlign = TextAlign.Center,
         )
         if (motif.isNotEmpty()) {
-            Text(motif, style = MaterialTheme.typography.headlineSmall, color = encre.copy(alpha = 0.75f), textAlign = TextAlign.Center)
+            Text(motif, style = MaterialTheme.typography.headlineSmall, color = encreAttenuee(theme, 0.75f), textAlign = TextAlign.Center)
         }
     }
 }
 
 /** Repère discret en haut à droite : « 3/7 » en setlist, puis « p. 2/5 ». */
 @Composable
-private fun Repere(affichage: Affichage, encre: Color, modifier: Modifier) {
+private fun Repere(affichage: Affichage, modifier: Modifier) {
     val morceaux = listOfNotNull(
         affichage.repere,
         if (affichage.pageLue != null && affichage.nbPages != null) {
@@ -420,8 +425,8 @@ private fun Repere(affichage: Affichage, encre: Color, modifier: Modifier) {
     if (morceaux.isEmpty()) return
     Text(
         morceaux.joinToString(" · "),
-        style = MaterialTheme.typography.labelLarge,
-        color = encre.copy(alpha = 0.55f),
+        style = MaterialTheme.typography.labelLarge.chiffres,
+        color = encreAttenuee(affichage.theme, 0.6f),
         modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag("repere"),
     )
 }
@@ -433,13 +438,15 @@ private fun Repere(affichage: Affichage, encre: Color, modifier: Modifier) {
  */
 @Composable
 internal fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, theme: ThemeLecture, reduit: Boolean = false) {
-    val fond = Color(ThemesLecture.fond(theme))
     val encre = Color(ThemesLecture.encre(theme))
+    val trait = if (estEink) encre else encre.copy(alpha = 0.3f)
+    val epaisseur = LocalNuancier.current.bordure
     Column(
         Modifier
             .fillMaxWidth()
-            .background(fond)
-            .border(BorderStroke(LocalNuancier.current.bordure, encre.copy(alpha = 0.35f)))
+            .background(Color(ThemesLecture.fond(theme)))
+            // Un trait le sépare de la page ; il touche déjà les trois autres bords.
+            .drawBehind { drawRect(trait, size = Size(size.width, epaisseur.toPx())) }
             .testTag("bandeau-ensuite")
             .padding(horizontal = 16.dp, vertical = if (reduit && ecranEtroit) 2.dp else 8.dp),
     ) {
@@ -458,7 +465,7 @@ internal fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, th
                 Text(
                     stringResource(R.string.lecture_enchainer),
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = Graisses.ACTIF,
                     color = encre,
                 )
             }
@@ -467,7 +474,7 @@ internal fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, th
             Text(
                 if (enchainer) stringResource(R.string.lecture_enchainer_reduit, texte.removePrefix("Ensuite : ")) else texte,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (enchainer) FontWeight.Bold else null,
+                fontWeight = if (enchainer) Graisses.ACTIF else null,
                 color = encre,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -483,7 +490,7 @@ internal fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, th
             }
         }
         if (!note.isNullOrBlank()) {
-            Text(note, style = MaterialTheme.typography.bodyMedium, color = encre.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = encreAttenuee(theme, 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -498,17 +505,17 @@ private fun PastilleZoom(zoom: Zoom, surClic: () -> Unit, annotations: ServiceAn
     DisposableEffect(annotations, cle) { onDispose { annotations.declarerExclusion(cle, null) } }
     Surface(
         onClick = surClic,
-        shape = RoundedCornerShape(50),
+        shape = LocalFormes.current.puce,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.primary,
-        border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(LocalNuancier.current.bordure, LocalNuancier.current.bordFort),
         modifier = modifier
             .onGloballyPositioned { c -> c.boundsInRoot().let { annotations.declarerExclusion(cle, RectF(it.left, it.top, it.right, it.bottom)) } }
             .heightIn(min = 48.dp)
             .testTag("pastille-zoom"),
     ) {
         Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.lecture_zoom_pastille, zoom.pourcent), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.lecture_zoom_pastille, zoom.pourcent), style = MaterialTheme.typography.labelLarge.chiffres)
         }
     }
 }
@@ -518,14 +525,14 @@ private fun PastilleZoom(zoom: Zoom, surClic: () -> Unit, annotations: ServiceAn
 private fun BoutonRetourLien(surClic: () -> Unit, modifier: Modifier) {
     Surface(
         onClick = surClic,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalFormes.current.bouton,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.primary,
-        border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(LocalNuancier.current.bordure, LocalNuancier.current.bordFort),
         modifier = modifier.heightIn(min = 48.dp).testTag("retour-lien"),
     ) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.lecture_retour_lien), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.lecture_retour_lien), style = MaterialTheme.typography.titleSmall)
         }
     }
 }
@@ -540,7 +547,6 @@ private fun PoigneeCoupure(ligne: LigneCoupure, session: SessionLecture) {
     val taille = 48.dp
     val moitie = with(densite) { (taille / 2).roundToPx() }
     val description = stringResource(R.string.lecture_poignee_coupure)
-    val eink = estEink
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier
@@ -561,10 +567,9 @@ private fun PoigneeCoupure(ligne: LigneCoupure, session: SessionLecture) {
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = LocalFormes.current.puce,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
-                shadowElevation = if (eink) 0.dp else 2.dp,
+                border = BorderStroke(LocalNuancier.current.bordure, LocalNuancier.current.bordFort),
             ) {
                 Text(
                     "⇕",

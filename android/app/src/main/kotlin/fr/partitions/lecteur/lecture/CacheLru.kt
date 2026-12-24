@@ -1,5 +1,7 @@
 package fr.partitions.lecteur.lecture
 
+
+
 /**
  * Un cache « le moins récemment utilisé part d'abord » (LRU), borné en OCTETS (§12.5) : quand on
  * ajoute une image et que la somme dépasse [limiteOctets], les plus anciennes sont retirées.

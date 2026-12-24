@@ -18,17 +18,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.estEink
-import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** Charge de la batterie (en %) et branchement. */
 data class EtatBatterie(val pourcent: Int, val enCharge: Boolean)
@@ -91,8 +92,8 @@ fun HeureBatterie(
     val faible = etat?.let { it.pourcent < 15 && !it.enCharge } == true
     Text(
         texteHeureBatterie(contexte, instant, zone, etat),
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = if (faible) FontWeight.Bold else FontWeight.Medium,
+        style = MaterialTheme.typography.bodyMedium.chiffres,
+        fontWeight = if (faible) Graisses.ACTIF else Graisses.CHOIX,
         color = if (faible) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
             .testTag("heure-batterie")

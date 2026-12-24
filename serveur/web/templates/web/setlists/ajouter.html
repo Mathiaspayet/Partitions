@@ -1,0 +1,11 @@
+{% extends "web/page.html" %}
+{# « Setlist » sans JavaScript : le même choix, en page (web.vues.setlists.ajouter_a_une_setlist). #}
+{% block titre %}Ajouter à une setlist{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{{ fiche }}">{{ oeuvre.titre }}</a></li>
+  <li><span aria-current="page">Ajouter à une setlist</span></li>
+</ol></nav>
+<div class="entete-page"><h1>Ajouter à une setlist</h1></div>
+<div class="choix-setlist en-page">{% include "web/setlists/_ajouter.html" %}</div>
+{% endblock %}

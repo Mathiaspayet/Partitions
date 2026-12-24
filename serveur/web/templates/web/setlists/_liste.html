@@ -1,13 +1,13 @@
-<ul class="liste">
+{# Des setlists, une par rangée : le jour, le titre, quand et où. Page « Setlists » et accueil. #}
+<ul class="lot liste-setlists">
   {% for setlist in liste %}
-  <li>
-    {% icone "calendrier" 20 classe="discret" %}
-    <div class="principal">
-      <a class="titre" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a>
-      <span class="meta">{% if setlist.date %}{{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% else %}Sans date{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if setlist.formation %} · {{ setlist.formation.nom }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}{% include "web/setlists/_proprietaire.html" %}</span>
-    </div>
+  <li><a class="entree" href="{% url 'web:setlist' setlist.uuid %}">
+    {% include "web/setlists/_jour.html" %}
+    <span class="texte"><span class="titre">{{ setlist.titre }}</span>
+      <span class="valeur">{{ setlist.quand }}{% if setlist.quand and setlist.lieu %} · {% endif %}{{ setlist.lieu }}{% include "web/setlists/_proprietaire.html" %}</span></span>
     {% if setlist.a_confirmer %}<span class="badge attention">À confirmer</span>{% endif %}
-    <span class="badge">{{ setlist.get_type_display }}</span>
-  </li>
+    {% if setlist.manques %}<span class="badge attention">{{ setlist.manques }} partie{{ setlist.manques|pluralize }} manquante{{ setlist.manques|pluralize }}</span>{% endif %}
+    {% if setlist.formation %}<span class="formation">{% sigle setlist.formation "petit" %}<span class="nom">{{ setlist.formation.nom }}</span></span>{% endif %}
+    {% icone "chevron_droite" %}</a></li>
   {% endfor %}
 </ul>

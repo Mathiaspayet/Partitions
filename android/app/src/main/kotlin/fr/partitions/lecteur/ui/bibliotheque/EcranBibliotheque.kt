@@ -1,48 +1,50 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
@@ -54,203 +56,382 @@ import fr.partitions.lecteur.donnees.SetlistResume
 import fr.partitions.lecteur.maj.BandeauMiseAJour
 import fr.partitions.lecteur.scene.RepereScene
 import fr.partitions.lecteur.ui.composants.BandeauInfo
-import fr.partitions.lecteur.ui.composants.BoutonPrincipal
-import fr.partitions.lecteur.ui.composants.BoutonSecondaire
-import fr.partitions.lecteur.ui.composants.BoutonTexte
-import fr.partitions.lecteur.ui.composants.Chargement
-import fr.partitions.lecteur.ui.composants.EcranAvecBarre
+import fr.partitions.lecteur.ui.composants.Carte
+import fr.partitions.lecteur.ui.composants.ChampRecherche
+import fr.partitions.lecteur.ui.composants.ENTRE_CARTES
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.LocalMargeBasse
+import fr.partitions.lecteur.ui.composants.LocalSurTable
+import fr.partitions.lecteur.ui.composants.Puce
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.TitrePage
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.instantDuJour
+import fr.partitions.lecteur.ui.composants.margeCartes
+import fr.partitions.lecteur.ui.composants.placeBarreFlottante
 import fr.partitions.lecteur.ui.etat.BandeauEtat
+import fr.partitions.lecteur.ui.etat.PlaceDesMessages
 import fr.partitions.lecteur.ui.etat.SituationSynchro
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.etat.situationSynchro
 import fr.partitions.lecteur.ui.navigation.Navigateur
-import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
-import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteRecues
-import fr.partitions.lecteur.ui.navigation.RouteReglages
-import fr.partitions.lecteur.ui.navigation.RouteSetlist
-import fr.partitions.lecteur.ui.navigation.RouteSetlists
+import fr.partitions.lecteur.ui.setlists.EcranSetlists
 import fr.partitions.lecteur.ui.setlists.EtatSetlistHorsLigne
-import fr.partitions.lecteur.ui.setlists.EtiquetteEtat
-import fr.partitions.lecteur.ui.setlists.LigneSetlist
-import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.AccentFormation
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /**
- * Les rubriques de l'accueil (colonne de gauche). Gardées sous forme de texte pour survivre à une
- * rotation de l'écran : "accueil", "favoris", "recents", "recues", "toutes" ou "formation:<uuid>".
+ * Les rubriques de l'appli : les entrées de la barre du bas ou de la colonne de gauche, et les filtres de
+ * « Morceaux ». Gardées sous forme de texte pour survivre à une rotation de l'écran.
  */
 object Rubriques {
     const val ACCUEIL = "accueil"
+    /** « Formations », avant de savoir laquelle ([rubriqueMontree]). */
+    const val FORMATIONS = "formations"
+    const val SETLISTS = "setlists"
+    const val TOUTES = "toutes"
     const val FAVORIS = "favoris"
     const val RECENTS = "recents"
     const val RECUES = "recues"
-    const val TOUTES = "toutes"
+    const val PLUS = "plus"
     private const val PREFIXE_FORMATION = "formation:"
+
+    /** Les filtres de « Morceaux », dans l'ordre d'affichage. */
+    val FILTRES = listOf(TOUTES, FAVORIS, RECENTS, RECUES)
 
     fun formation(uuid: String) = PREFIXE_FORMATION + uuid
     fun ensemble(rubrique: String): String? = rubrique.removePrefix(PREFIXE_FORMATION).takeIf { rubrique.startsWith(PREFIXE_FORMATION) }
 }
 
+/**
+ * La rubrique vraiment à l'écran. « Formations » montre la dernière formation ouverte sur cet appareil, sinon la
+ * première (les miennes d'abord). Une formation disparue (archivée, retirée du périmètre) ramène à l'accueil.
+ * `formations` : null tant que la base n'a pas répondu.
+ */
+internal fun rubriqueMontree(rubrique: String, formations: List<String>?, derniere: String?): String {
+    if (formations == null) return rubrique
+    val ensemble = Rubriques.ensemble(rubrique)
+    return when {
+        rubrique == Rubriques.FORMATIONS -> (derniere?.takeIf { it in formations } ?: formations.firstOrNull())?.let(Rubriques::formation) ?: rubrique
+        ensemble != null && ensemble !in formations -> Rubriques.ACCUEIL
+        else -> rubrique
+    }
+}
+
+/** La dernière formation ouverte, retenue sur l'appareil : presque toujours celle qu'on rouvre. */
+internal const val CLE_DERNIERE_FORMATION = "bibliotheque.derniere_formation"
+
 /** Au-delà de ce délai, une annotation pas encore envoyée au NAS mérite un bandeau (L1). */
 val DELAI_ANNOTATIONS: Duration = Duration.ofHours(24)
 
-/** Tout ce que l'accueil affiche, lu en continu dans la base locale (jamais sur le réseau). */
-private class DonneesAccueil(conteneur: Conteneur, source: SourceBibliotheque) {
+/** Tout ce que la coquille et l'accueil affichent, lu en continu dans la base locale (jamais sur le réseau). */
+private class DonneesAccueil(conteneur: Conteneur, source: SourceBibliotheque, aujourdHui: LocalDate) {
     val etat = conteneur.bibliotheque.etatSynchro()
     val profils = conteneur.bibliotheque.profils()
     val formations = source.formations()
     val catalogue = source.catalogue()
-    val setlists = source.setlistsAVenir()
+    val setlists = source.setlistsAVenir(aujourdHui)
     val recentes = source.recentes()
     val recues = source.recues()
+    val derniereFormation = conteneur.reglages.fluxModule(CLE_DERNIERE_FORMATION, "")
+}
+
+/** La base a répondu à tout : ce que la barre, la colonne et les pages se partagent. */
+internal class Lu(
+    val moi: String?,
+    val nomMoi: String?,
+    val formations: List<FormationAccueil>,
+    val derniereFormation: String,
+    val oeuvres: List<OeuvreResume>,
+    val parties: Map<String, PartieResume>,
+    val recues: List<EnvoiImport>,
+    val setlists: List<SetlistResume>,
+    val recentes: List<Recente>,
+    /** Null en scène seulement : les bandeaux ne s'y affichent pas, la page ne les attend pas. */
+    val avis: Avis?,
+) {
+    /** Tablette pas encore reliée, et rien dessus. */
+    val vide: Boolean get() = moi == null && oeuvres.isEmpty()
 }
 
 /**
- * L'écran d'accueil (L1, L8) : mes formations et leur répertoire, les setlists à venir et leur état
- * hors ligne, les partitions ouvertes récemment, les favoris, les partitions reçues pas encore rangées
- * et la recherche instantanée. Tout vient de la tablette : il marche NAS éteint.
+ * Null tant que la base n'a pas tout répondu. Un écran ne s'affiche pas par morceaux (§12.9) : rubriques
+ * (formations, nombres), sous-titre, bandeaux et contenu arrivent d'un coup. Sinon les formations
+ * s'insèrent dans la colonne après coup : second rafraîchissement sur une liseuse, et les lignes descendent sous
+ * le doigt ; des bandeaux tardifs feraient descendre « Jouer la setlist ».
+ */
+@Composable
+private fun lire(conteneur: Conteneur, flux: DonneesAccueil, enScene: Boolean, maintenant: Instant): Lu? {
+    val etat by flux.etat.collectAsState(initial = null)
+    val profils by flux.profils.collectAsState(initial = null)
+    val formations by flux.formations.collectAsState(initial = null)
+    val catalogue by flux.catalogue.collectAsState(initial = null)
+    val recues by flux.recues.collectAsState(initial = null)
+    val setlists by flux.setlists.collectAsState(initial = null)
+    val recentes by flux.recentes.collectAsState(initial = null)
+    val derniereFormation by flux.derniereFormation.collectAsState(initial = null)
+    val avis = lireAvis(conteneur, maintenant)
+    if (avis == null && !enScene) return null
+    val moi = (etat ?: return null).utilisateur
+    return Lu(
+        moi = moi,
+        nomMoi = (profils ?: return null).firstOrNull { it.uuid == moi }?.nomAffiche,
+        formations = formations ?: return null,
+        derniereFormation = derniereFormation ?: return null,
+        oeuvres = (catalogue ?: return null).oeuvres,
+        parties = catalogue?.parties.orEmpty(),
+        recues = recues ?: return null,
+        setlists = setlists ?: return null,
+        recentes = recentes ?: return null,
+        avis = avis,
+    )
+}
+
+/**
+ * Les setlists de l'accueil et leur état hors ligne ([SourceBibliotheque.setlistsAccueil]), tenus à jour par la coquille :
+ * passer d'une page à l'autre ne les relit pas. `une` : la prochaine à jouer, à la une ; une setlist sans date n'y est
+ * jamais, elle attend parmi les suivantes.
+ */
+internal class SetlistsAccueil(val aujourdHui: LocalDate, val une: SetlistResume?, val suivantes: List<SetlistResume>, val etats: Map<String, EtatSetlistHorsLigne> = emptyMap()) {
+    val montrees: List<String> get() = (listOfNotNull(une) + suivantes).map { it.uuid }
+
+    fun avec(etats: Map<String, EtatSetlistHorsLigne>) = SetlistsAccueil(aujourdHui, une, suivantes, etats)
+
+    companion object {
+        /** Celles à montrer parmi les setlists à venir, `suivantes` au plus sous celle à la une. Leur état n'est pas encore lu. */
+        fun choisir(aVenir: List<SetlistResume>, aujourdHui: LocalDate, suivantes: Int): SetlistsAccueil {
+            val une = aVenir.firstOrNull { it.date != null }
+            return SetlistsAccueil(aujourdHui, une, (aVenir - setOfNotNull(une)).take(suivantes))
+        }
+    }
+}
+
+/**
+ * La coquille de l'appli (L1, L8) : la navigation, et la page choisie. Moins de [LARGEUR_COLONNE_DP] de large, une
+ * barre en bas à cinq entrées ([BarreBas]) ; au-delà, une colonne à gauche ([ColonneNavigation]). Tout vient de la
+ * tablette : elle marche NAS éteint.
  *
- * Sur un grand écran, les rubriques sont dans une colonne à gauche ; sur un écran étroit, dans une
- * rangée de boutons en haut. Les bandeaux discrets (annotations en attente, NAS hors de portée, mise
- * à jour) ne s'affichent jamais en mode scène ; à leur place, le repère « Mode scène » et sa sortie
- * ([RepereScene]).
+ * - « Formations » ouvre la dernière formation ouverte ; la toucher encore ouvre [FeuilleFormations].
+ * - Les bandeaux discrets (état de la synchro, mise à jour, annotations en attente) ne s'affichent jamais en mode
+ *   scène ; à leur place, le repère « Mode scène » et sa sortie ([RepereScene]).
+ * - « Retour » efface la recherche, puis ramène à l'accueil, puis quitte l'appli.
  */
 @Composable
 fun EcranBibliotheque(navigateur: Navigateur) {
     val conteneur = LocalConteneur.current
-    val source = remember(conteneur) { SourceBibliotheque(conteneur) }
-    val flux = remember(source) { DonneesAccueil(conteneur, source) }
-    val etat by flux.etat.collectAsState(initial = null)
-    // null : la base n'a pas encore répondu (jamais confondu avec « aucune »).
-    val profilsLus by flux.profils.collectAsState(initial = null)
-    val formationsLues by flux.formations.collectAsState(initial = null)
-    val catalogue by flux.catalogue.collectAsState(initial = null)
-    val oeuvres = catalogue?.oeuvres
-    val parties = catalogue?.parties.orEmpty()
-    val recuesLues by flux.recues.collectAsState(initial = null)
-    // Un écran ne s'affiche pas par morceaux (§12.9) : rubriques (formations, nombres), sous-titre (nom
-    // du compte) et contenu attendent ensemble la première réponse de la base, puis arrivent d'un coup.
-    // Sinon les formations s'insèrent dans la colonne après coup : second rafraîchissement sur une
-    // liseuse, et les liens du bas (« Synchronisation », « Réglages ») descendent sous le doigt.
-    // Les bandeaux aussi : arrivés après coup, ils feraient descendre « Jouer la setlist » sous le doigt.
     val enScene by conteneur.etatScene.modeScene.collectAsState()
-    val maintenant = remember { conteneur.horloges.maintenant() }
-    val avis = lireAvis(conteneur, maintenant)
-    val lu = etat != null && catalogue != null && profilsLus != null && formationsLues != null && recuesLues != null && (enScene || avis != null)
-    val profils = profilsLus.orEmpty()
-    val formations = formationsLues.orEmpty()
-    val recues = recuesLues.orEmpty()
+    val maintenant = instantDuJour()
+    val aujourdHui = remember(maintenant) { maintenant.atZone(ZoneId.systemDefault()).toLocalDate() }
+    val source = remember(conteneur) { SourceBibliotheque(conteneur) }
+    val flux = remember(source, aujourdHui) { DonneesAccueil(conteneur, source, aujourdHui) }
+    val lue = lire(conteneur, flux, enScene, maintenant)
+    val suivantes = if (estEink) 2 else 3
+    // Null jusqu'à la première réponse ; ensuite toujours complètes, jamais une setlist sans son état.
+    val setlistsLues by remember(source, suivantes, aujourdHui) { source.setlistsAccueil(suivantes, aujourdHui) }.collectAsState(initial = null)
+    val enColonne = navigationEnColonne
+
     var rubrique by rememberSaveable { mutableStateOf(Rubriques.ACCUEIL) }
     var recherche by rememberSaveable { mutableStateOf("") }
+    // La loupe de l'accueil a été touchée (téléphone) : le champ est ouvert, même encore vide.
+    var cherche by rememberSaveable { mutableStateOf(false) }
+    var feuille by rememberSaveable { mutableStateOf(false) }
+    // La formation ouverte ici : connue tout de suite, avant que le réglage soit écrit.
+    var ouverte by rememberSaveable { mutableStateOf<String?>(null) }
+    val montree = rubriqueMontree(rubrique, lue?.formations?.map { it.formation.uuid }, ouverte ?: lue?.derniereFormation)
+    // L'accueil arrive entier : à chaque ouverture (retour d'une partition compris), il attend l'état des setlists et leurs
+    // pages, un instant au plus. Une fois la coquille affichée, plus jamais : une setlist reçue ne vide pas la page ouverte.
+    var affichee by remember { mutableStateOf(false) }
+    val prete = premierAffichagePret(lue != null) { if (lue == null) null else setlistsLues?.let { miniaturesAccueil(lue, it) } }
+    val lu = lue.takeIf { affichee || prete || montree != Rubriques.ACCUEIL }
+    val formations = lu?.formations.orEmpty()
+    val ensemble = Rubriques.ensemble(montree)
 
-    val moi = etat?.utilisateur
-    val nomMoi = profils.firstOrNull { it.uuid == moi }?.nomAffiche
-    val sousTitre = when {
-        !lu -> "" // sa ligne est gardée : la barre ne grandit pas ensuite en poussant le repère de scène
-        moi == null -> stringResource(R.string.bibliotheque_pas_reliee)
-        else -> listOfNotNull(
-            nomMoi,
-            Formats.instant(etat?.derniereSynchro)?.let { stringResource(R.string.bibliotheque_synchronisee, Formats.moment(it, maintenant)) }
-                ?: stringResource(R.string.bibliotheque_jamais_synchronisee),
-        ).joinToString(" · ")
+    fun choisir(cle: String) {
+        rubrique = cle
+        recherche = ""
+        cherche = false
+        feuille = false
     }
-    val liste = oeuvres.orEmpty()
-    val rubriques = listOf(
-        EntreeRubrique(Rubriques.ACCUEIL, stringResource(R.string.bibliotheque_rubrique_accueil), null),
-    ) + formations.map { f ->
-        EntreeRubrique(Rubriques.formation(f.formation.uuid), f.formation.nom, f.nbEnCours, groupe = if (f.mienne) 1 else 2, couleur = f.formation.couleur)
-    } + listOf(
-        EntreeRubrique(Rubriques.FAVORIS, stringResource(R.string.bibliotheque_rubrique_favoris), liste.count { it.favori }),
-        EntreeRubrique(Rubriques.RECENTS, stringResource(R.string.bibliotheque_rubrique_recents), null),
-        EntreeRubrique(Rubriques.RECUES, stringResource(R.string.bibliotheque_rubrique_recues), recues.size),
-        EntreeRubrique(Rubriques.TOUTES, stringResource(R.string.bibliotheque_rubrique_toutes), liste.size),
-    )
-    // Une formation disparue (archivée, retirée du périmètre) : retour à l'accueil.
-    if (rubriques.none { it.cle == rubrique } && formations.isNotEmpty()) rubrique = Rubriques.ACCUEIL
-    val liens = listOf(
-        stringResource(R.string.bibliotheque_lien_setlists) to { navigateur.aller(RouteSetlists) },
-        stringResource(R.string.bibliotheque_lien_synchro) to { navigateur.aller(RouteEtatSynchro) },
-        stringResource(R.string.bibliotheque_lien_reglages) to { navigateur.aller(RouteReglages) },
-        stringResource(R.string.bibliotheque_lien_aide) to { navigateur.aller(RouteAide) },
-    )
+    // Tablette couchée pendant le choix d'une formation : la colonne les montre déjà toutes.
+    LaunchedEffect(enColonne) { if (enColonne) feuille = false }
+    fun ouvrirRecherche(ouverte: Boolean) {
+        cherche = ouverte
+        if (!ouverte) recherche = ""
+    }
 
-    EcranAvecBarre(
-        titre = stringResource(R.string.bibliotheque_titre),
-        sousTitre = sousTitre,
-        modifier = Modifier.testTag("ecran:Bibliothèque"),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, la sortie et
-            // « Reprendre », sans attendre la base (une grande bibliothèque est longue à lire, §12.10).
-            RepereScene(navigateur)
-            if (!lu) Chargement() else TirerPourSynchroniser(Modifier.weight(1f).fillMaxWidth()) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val large = maxWidth >= 600.dp
-                    val contenu: @Composable (Modifier) -> Unit = { m ->
-                        Column(m.fillMaxHeight()) {
-                            ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+    LaunchedEffect(montree, lu == null) {
+        if (lu == null) return@LaunchedEffect
+        affichee = true
+        // Une formation disparue puis revenue ne reprend pas l'écran d'elle-même.
+        if (montree == Rubriques.ACCUEIL) rubrique = montree
+        if (ensemble != null) {
+            ouverte = ensemble
+            // Sur la portée de l'appli : l'écriture va au bout même si l'écran se ferme aussitôt.
+            if (ensemble != lu.derniereFormation) conteneur.portee.launch { conteneur.reglages.ecrireModule(CLE_DERNIERE_FORMATION, ensemble) }
+        }
+    }
+    val enRecherche = cherche || recherche.isNotEmpty()
+    BackHandler(enabled = enRecherche || montree != Rubriques.ACCUEIL) {
+        if (enRecherche) ouvrirRecherche(false) else choisir(Rubriques.ACCUEIL)
+    }
+
+    val ressources = LocalContext.current.resources
+    val synchro = remember(lu?.avis, enScene, maintenant) { resumeSynchro(ressources, lu?.avis?.situation, lu?.avis?.nasInjoignable == true, enScene, maintenant) }
+    // Ce que « Plus » a à dire se voit sans l'ouvrir ; jamais en scène.
+    val attente = lu != null && !enScene && (synchro.attention || lu.recues.isNotEmpty())
+    // Changer de formation : dans la colonne, elles sont déjà toutes là ; une seule, il n'y a rien à choisir.
+    val ouvrirFeuille = if (!enColonne && formations.size > 1) ({ feuille = true }) else null
+
+    val haut: @Composable () -> Unit = {
+        // La date ne dépend pas de la base : elle est là dès la première image.
+        if (montree == Rubriques.ACCUEIL) HautAccueil(aujourdHui, enRecherche, recherche, { recherche = it }, ::ouvrirRecherche) else HautPage(montree, lu, recherche) { recherche = it }
+    }
+    // Ce que chaque page a de propre (défilement, page de la liseuse) est retrouvé quand on y revient.
+    val pages = rememberSaveableStateHolder()
+    val page: @Composable (Modifier) -> Unit = { m ->
+        pages.SaveableStateProvider(montree) {
+            when {
+                montree == Rubriques.SETLISTS -> EcranSetlists(navigateur, dansCoquille = true)
+                lu == null -> PageOrdinaire(haut, m) { Attente() }
+                ensemble != null -> Column(m.fillMaxSize()) {
+                    // « NAS éteint » n'est pas répété ici (l'accueil le dit) : il l'est chaque soir, et la page est aux morceaux.
+                    if (!enScene && lu.avis != null) Bandeaux(lu.avis, navigateur, nas = false)
+                    TirerPourSynchroniser(Modifier.weight(1f).fillMaxWidth()) {
+                        PageFormation(formations.first { it.formation.uuid == ensemble }, navigateur, Modifier.fillMaxSize(), surChangerFormation = ouvrirFeuille)
+                    }
+                }
+                else -> PageOrdinaire(haut, m) {
+                    TirerPourSynchroniser(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize()) {
                             // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
-                            if (!enScene && avis != null) Bandeaux(avis, navigateur, etatSynchro = !(moi == null && liste.isEmpty()))
+                            // « Plus » dit l'état de la synchronisation sur sa première ligne : pas deux fois.
+                            if (!enScene && lu.avis != null) Bandeaux(lu.avis, navigateur, etatSynchro = !lu.vide && montree != Rubriques.PLUS, nas = montree != Rubriques.PLUS)
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 when {
-                                    oeuvres == null -> Chargement()
+                                    montree == Rubriques.PLUS -> PagePlus(synchro, lu.recues.size, navigateur)
                                     recherche.isNotBlank() -> {
-                                        val resultats = remember(recherche, liste, recues) { rechercher(recherche, liste, recues) }
-                                        ResultatsRecherche(recherche, resultats, parties, maintenant, navigateur)
+                                        val resultats = remember(recherche, lu.oeuvres, lu.recues) { rechercher(recherche, lu.oeuvres, lu.recues) }
+                                        ResultatsRecherche(recherche, resultats, lu.parties, maintenant, navigateur)
                                     }
-                                    moi == null && liste.isEmpty() -> EcranVide(
+                                    lu.vide -> EcranVide(
                                         titre = stringResource(R.string.bibliotheque_pas_reliee_titre),
                                         message = stringResource(R.string.bibliotheque_pas_reliee_message),
                                         action = stringResource(R.string.bibliotheque_relier),
                                         surAction = { navigateur.aller(RouteAppairage()) },
                                     )
-                                    else -> key(rubrique) {
-                                        ContenuRubrique(rubrique, flux, source, liste, parties, recues, formations, maintenant, navigateur) { rubrique = it }
-                                    }
+                                    montree == Rubriques.FORMATIONS -> EcranVide(
+                                        titre = stringResource(R.string.accueil_aucune_formation_titre),
+                                        message = stringResource(R.string.accueil_aucune_formation_message),
+                                    )
+                                    montree in Rubriques.FILTRES -> PageMorceaux(montree, lu, maintenant, navigateur, ::choisir)
+                                    // Venu d'une autre page avant que l'état soit lu : jamais « Jouer la setlist » éteint en attendant.
+                                    setlistsLues == null && !prete -> Attente()
+                                    else -> Accueil(lu, setlistsLues ?: SetlistsAccueil.choisir(lu.setlists, aujourdHui, suivantes), navigateur, ::choisir)
                                 }
                             }
-                        }
-                    }
-                    if (large) {
-                        Row(Modifier.fillMaxSize()) {
-                            ColonneRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens, Modifier.width(if (estEink) 250.dp else 270.dp))
-                            VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                            contenu(Modifier.weight(1f))
-                        }
-                    } else {
-                        Column(Modifier.fillMaxSize()) {
-                            RangeeRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens)
-                            HorizontalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                            contenu(Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
     }
+
+    // La page de la formation ouverte et la navigation prennent sa couleur ; ailleurs, l'accent de l'appli.
+    AccentFormation(formations.firstOrNull { it.formation.uuid == ensemble }?.formation?.couleur) {
+        Box(Modifier.fillMaxSize().testTag("ecran:Bibliothèque")) {
+            Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                Row {
+                    if (enColonne) ColonneNavigation(montree, lu?.formations, ::choisir, attente = attente)
+                    // La feuille ouverte, ce qui est derrière ne se lit plus et ne se touche plus.
+                    Box(Modifier.weight(1f).fillMaxHeight().then(if (feuille) Modifier.clearAndSetSemantics {} else Modifier)) {
+                        val barre: @Composable (Modifier) -> Unit = { m ->
+                            BarreBas(Onglet.de(montree), { onglet ->
+                                // Un second toucher sur « Formations » : en choisir une autre.
+                                if (onglet == Onglet.FORMATIONS && ensemble != null) ouvrirFeuille?.invoke() else choisir(onglet.cle)
+                            }, m, attente = attente)
+                        }
+                        // La barre flotte : la page va jusqu'en bas et défile dessous. Sur liseuse, elle s'arrête au-dessus.
+                        val flotte = !enColonne && !estEink
+                        val bas = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+                        Column(Modifier.fillMaxSize()) {
+                            val bords = if (enColonne) WindowInsets.safeDrawing.only(WindowInsetsSides.End) else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                            Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.safeDrawing))
+                            Column(
+                                Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(bords)
+                                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+                            ) {
+                                // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, la sortie et
+                                // « Reprendre », sans attendre la base (une grande bibliothèque est longue à lire, §12.10).
+                                RepereScene(navigateur)
+                                val dessous = when {
+                                    flotte -> Modifier.windowInsetsPadding(WindowInsets.ime).consumeWindowInsets(bas)
+                                    enColonne -> Modifier.windowInsetsPadding(bas)
+                                    else -> Modifier.consumeWindowInsets(PaddingValues(bottom = placeBarreFlottante)).windowInsetsPadding(bas)
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth().then(dessous)) {
+                                    CompositionLocalProvider(LocalMargeBasse provides if (flotte) placeBarreFlottante + SOUS_LA_PAGE else 0.dp, LocalSurTable provides true) { page(Modifier) }
+                                }
+                            }
+                            if (!enColonne && !flotte) barre(Modifier)
+                        }
+                        if (flotte) barre(Modifier.align(Alignment.BottomCenter))
+                        if (!enColonne) PlaceDesMessages(placeBarreFlottante)
+                    }
+                }
+            }
+            if (!enColonne) {
+                FeuilleFormations(feuille && lu != null, formations, ensemble, { choisir(Rubriques.formation(it)) }, { feuille = false })
+            }
+        }
+    }
 }
 
-/** Une rubrique de la colonne de gauche. `groupe` : 0 en tête, 1 mes formations, 2 les autres, 3 la suite. */
-private data class EntreeRubrique(
-    val cle: String,
-    val titre: String,
-    val compte: Int?,
-    val groupe: Int = if (cle.startsWith("formation:")) 1 else if (cle == Rubriques.ACCUEIL) 0 else 3,
-    val couleur: String? = null,
-)
+/** L'air entre le dernier élément d'une page et la barre flottante. */
+private val SOUS_LA_PAGE = 16.dp
 
-/** Ce que disent les bandeaux de l'accueil. */
-private class Avis(val situation: SituationSynchro, val enAttente: Int, val nasInjoignable: Boolean)
+@Composable
+private fun PageOrdinaire(haut: @Composable () -> Unit, modifier: Modifier, contenu: @Composable () -> Unit) {
+    Column(modifier.fillMaxSize()) {
+        haut()
+        Box(Modifier.weight(1f).fillMaxWidth()) { contenu() }
+    }
+}
+
+/** Le haut de « Morceaux », de « Plus » et de « Formations » vide : un titre, un mot dessous pour situer, et la recherche. */
+@Composable
+private fun HautPage(rubrique: String, lu: Lu?, recherche: String, surRecherche: (String) -> Unit) {
+    val morceaux = rubrique in Rubriques.FILTRES
+    val titre = when {
+        rubrique == Rubriques.PLUS -> R.string.accueil_onglet_plus
+        morceaux -> R.string.accueil_onglet_morceaux
+        else -> R.string.accueil_onglet_formations
+    }
+    // Pas encore lu : sa ligne est gardée, la page ne descend pas ensuite.
+    val sousTitre = when {
+        morceaux -> lu?.let { nombreMorceaux(it.oeuvres.size) }.orEmpty()
+        // À qui est la tablette : dit nulle part ailleurs dans l'appli.
+        rubrique == Rubriques.PLUS -> lu?.nomMoi.orEmpty()
+        else -> null
+    }
+    // La place du champ est gardée pendant le chargement, comme celle du sous-titre.
+    val aCote = morceaux && !ecranEtroit
+    val champ: @Composable (Modifier) -> Unit = { m -> ChampRecherche(recherche, surRecherche, m, indication = stringResource(R.string.accueil_recherche)) }
+    TitrePage(stringResource(titre), sousTitre = sousTitre, actions = { if (aCote) champ(Modifier.width(320.dp).padding(top = 8.dp, bottom = 8.dp, end = margeCartes - 8.dp)) })
+    if (morceaux && !aCote) champ(Modifier.padding(start = margeCartes, end = margeCartes, top = 4.dp, bottom = 4.dp))
+}
+
+/** Ce que disent les bandeaux (et la ligne « Synchronisation » de la navigation). */
+internal class Avis(val situation: SituationSynchro, val enAttente: Int, val nasInjoignable: Boolean)
 
 /** Lit ce que disent les bandeaux ; null : tout n'est pas encore lu. */
 @Composable
@@ -264,25 +445,31 @@ private fun lireAvis(conteneur: Conteneur, maintenant: Instant): Avis? {
 }
 
 /**
- * Les bandeaux discrets de l'accueil (jamais rouges, jamais en scène). `etatSynchro = false` : sans le
- * bandeau d'état de la synchro (tablette pas encore reliée, que l'écran vide dit déjà).
+ * Les bandeaux discrets (jamais rouges, jamais en scène). `etatSynchro = false` : sans ce que la page dit déjà de
+ * la synchro. `nas = false` : sans « NAS éteint », qui ne demande rien.
  */
 @Composable
-private fun Bandeaux(avis: Avis, navigateur: Navigateur, etatSynchro: Boolean = true) {
+private fun Bandeaux(avis: Avis, navigateur: Navigateur, etatSynchro: Boolean = true, nas: Boolean = true) {
     val enAttente = avis.enAttente
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // L'air avant la page, seulement s'il y a un bandeau : chacun décide lui-même de se montrer ou non.
+    val dessous = if (ecranEtroit) ENTRE_CARTES else 4.dp
+    val bandeaux = Modifier.fillMaxWidth().padding(horizontal = margeCartes).layout { contenu, place ->
+        val pose = contenu.measure(place)
+        layout(pose.width, if (pose.height == 0) 0 else pose.height + dessous.roundToPx()) { pose.placeRelative(0, 0) }
+    }
+    Column(bandeaux, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (etatSynchro) BandeauEtat(Modifier.fillMaxWidth(), annotationsEtNas = false, situation = avis.situation)
         BandeauMiseAJour(Modifier.fillMaxWidth())
-        if (enAttente > 0) {
+        if (etatSynchro && enAttente > 0) {
             BandeauInfo(
-                texte = pluralStringResource(R.plurals.bibliotheque_annotations_en_attente, enAttente, enAttente),
+                texte = pluralStringResource(R.plurals.accueil_bandeau_annotations, enAttente, enAttente),
                 ton = TonBandeau.ATTENTION,
                 action = stringResource(R.string.bibliotheque_details),
                 surAction = { navigateur.aller(RouteEtatSynchro) },
                 modifier = Modifier.testTag("bandeau-annotations"),
             )
         }
-        if (avis.nasInjoignable) {
+        if (nas && avis.nasInjoignable) {
             BandeauInfo(
                 texte = stringResource(R.string.bibliotheque_nas_injoignable),
                 ton = TonBandeau.INFO,
@@ -292,336 +479,74 @@ private fun Bandeaux(avis: Avis, navigateur: Navigateur, etatSynchro: Boolean = 
     }
 }
 
-/** La colonne des rubriques (grand écran) : accueil, formations, favoris…, puis les autres écrans. */
-@Composable
-private fun ColonneRubriques(
-    rubriques: List<EntreeRubrique>,
-    choisie: String,
-    surChoix: (String) -> Unit,
-    liens: List<Pair<String, () -> Unit>>,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier.fillMaxHeight().then(defilementVertical()).padding(vertical = 8.dp).testTag("rubriques")) {
-        var groupe = -1
-        for (r in rubriques) {
-            if (r.groupe != groupe) {
-                when (r.groupe) {
-                    1 -> TitreGroupe(stringResource(R.string.bibliotheque_mes_formations))
-                    2 -> TitreGroupe(stringResource(R.string.bibliotheque_autres_formations))
-                    3 -> HorizontalDivider(Modifier.padding(vertical = 6.dp, horizontal = 12.dp), color = LocalNuancier.current.ligne)
-                }
-                groupe = r.groupe
-            }
-            LigneRubrique(r, r.cle == choisie) { surChoix(r.cle) }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 6.dp, horizontal = 12.dp), color = LocalNuancier.current.ligne)
-        for ((texte, action) in liens) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = if (estEink) 56.dp else 48.dp).clickable(onClick = action).padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(texte, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TitreGroupe(texte: String) {
-    Text(
-        texte.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp),
-    )
-}
-
-/** Une rubrique : sélectionnée, elle est surlignée (encadrée et en gras sur liseuse). */
-@Composable
-private fun LigneRubrique(rubrique: EntreeRubrique, choisie: Boolean, surClic: () -> Unit) {
-    val n = LocalNuancier.current
-    val forme = MaterialTheme.shapes.small
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 1.dp)
-            .heightIn(min = if (estEink) 56.dp else 48.dp)
-            .then(
-                when {
-                    !choisie -> Modifier
-                    estEink -> Modifier.border(n.bordure * 2, MaterialTheme.colorScheme.onSurface, forme)
-                    else -> Modifier.background(n.accentFond, forme)
-                },
-            )
-            .clickable(onClick = surClic)
-            .padding(horizontal = 12.dp)
-            .testTag("rubrique:${rubrique.cle}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        val couleur = rubrique.couleur?.let { lireCouleur(it) }
-        if (couleur != null && !estEink) {
-            Box(Modifier.size(10.dp).background(couleur, CircleShape))
-        }
-        Text(
-            rubrique.titre,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = if (choisie) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (rubrique.compte != null) {
-            Text(rubrique.compte.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** La rangée de rubriques des écrans étroits (défilement horizontal), puis les autres écrans. */
-@Composable
-private fun RangeeRubriques(rubriques: List<EntreeRubrique>, choisie: String, surChoix: (String) -> Unit, liens: List<Pair<String, () -> Unit>>) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp).testTag("rubriques"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for (r in rubriques) {
-            if (r.cle == choisie) {
-                BoutonPrincipal(r.titre, { surChoix(r.cle) }, Modifier.testTag("rubrique:${r.cle}"))
-            } else {
-                BoutonSecondaire(r.titre, { surChoix(r.cle) }, Modifier.testTag("rubrique:${r.cle}"))
-            }
-        }
-        for ((texte, action) in liens) BoutonTexte(texte, action)
-    }
-}
-
-/** "#1E88E5" → la couleur ; null si le texte n'est pas une couleur. */
-fun lireCouleur(texte: String): Color? {
-    val hex = texte.trim().removePrefix("#")
-    if (hex.length != 6) return null
-    return hex.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
-}
-
-/** Le contenu de la rubrique choisie. */
-@Composable
-private fun ContenuRubrique(
-    rubrique: String,
-    flux: DonneesAccueil,
-    source: SourceBibliotheque,
-    oeuvres: List<OeuvreResume>,
-    parties: Map<String, PartieResume>,
-    recues: List<EnvoiImport>,
-    formations: List<FormationAccueil>,
-    maintenant: Instant,
-    navigateur: Navigateur,
-    surRubrique: (String) -> Unit,
-) {
-    val ensemble = Rubriques.ensemble(rubrique)
-    when {
-        ensemble != null -> {
-            val formation = formations.firstOrNull { it.formation.uuid == ensemble }
-            RepertoireFormation(ensemble, formation?.formation?.nom.orEmpty(), "", navigateur, Modifier.fillMaxSize()) {
-                formation?.let { f ->
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-                        Text(f.formation.nom, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(detailFormation(f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        rubrique == Rubriques.FAVORIS -> ListeOeuvres(oeuvres.filter { it.favori }, parties, null, navigateur, Modifier.testTag("favoris")) {
-            EcranVide(stringResource(R.string.bibliotheque_favoris_vide_titre), stringResource(R.string.bibliotheque_favoris_vide_message))
-        }
-        rubrique == Rubriques.TOUTES -> ListeOeuvres(oeuvres, parties, null, navigateur, Modifier.testTag("toutes")) {
-            EcranVide(stringResource(R.string.bibliotheque_vide_titre), stringResource(R.string.bibliotheque_vide_message))
-        }
-        rubrique == Rubriques.RECENTS -> {
-            // null : la base n'a pas encore répondu (jamais « Aucune partition ouverte récemment » à tort).
-            val recentesLues by flux.recentes.collectAsState(initial = null)
-            val recentes = recentesLues
-            if (recentes == null) {
-                Chargement()
-            } else if (recentes.isEmpty()) {
-                EcranVide(stringResource(R.string.bibliotheque_recents_vide_titre), stringResource(R.string.bibliotheque_recents_vide_message))
-            } else {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    ListeAdaptee(recentes, cle = { it.partie.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { r ->
-                        LigneRecente(r, maintenant, navigateur)
-                    }
-                }
-            }
-        }
-        rubrique == Rubriques.RECUES -> Column(Modifier.fillMaxSize()) {
-            val explication: @Composable (Modifier) -> Unit = { m ->
-                Text(
-                    stringResource(R.string.bibliotheque_recues_explication),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = m,
-                )
-            }
-            val gerer: @Composable () -> Unit = {
-                BoutonTexte(stringResource(R.string.bibliotheque_gerer_recues), { navigateur.aller(RouteRecues) })
-            }
-            if (ecranEtroit) {
-                explication(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
-                gerer()
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    explication(Modifier.weight(1f))
-                    gerer()
-                }
-            }
-            if (recues.isEmpty()) {
-                EcranVide(stringResource(R.string.bibliotheque_recues_vide_titre), stringResource(R.string.bibliotheque_recues_vide_message))
-            } else {
-                BoxWithConstraints(Modifier.weight(1f)) {
-                    ListeAdaptee(recues, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { r ->
-                        LigneRecue(r, maintenant, navigateur)
-                    }
-                }
-            }
-        }
-        else -> Accueil(flux, source, oeuvres, recues, formations, maintenant, navigateur, surRubrique)
-    }
-}
-
 /**
- * La rubrique « Accueil » : la setlist du jour en grand, les setlists à venir avec leur état hors
- * ligne, les partitions ouvertes récemment, et un rappel des partitions reçues.
+ * « Morceaux » : tout ce qui est sur la tablette, les formations mélangées, et ses filtres (favoris, ouverts
+ * récemment, partitions reçues pas encore rangées).
  */
 @Composable
-private fun Accueil(
-    flux: DonneesAccueil,
-    source: SourceBibliotheque,
-    oeuvres: List<OeuvreResume>,
-    recues: List<EnvoiImport>,
-    formations: List<FormationAccueil>,
-    maintenant: Instant,
-    navigateur: Navigateur,
-    surRubrique: (String) -> Unit,
-) {
-    // null : la base n'a pas encore répondu (rien n'est affiché à tort, comme « Aucune setlist prévue »).
-    val setlistsLues by flux.setlists.collectAsState(initial = null)
-    val recentesLues by flux.recentes.collectAsState(initial = null)
-    val setlists = setlistsLues.orEmpty()
-    val recentes = recentesLues.orEmpty()
-    val aujourdHui = remember(source) { source.aujourdHui() }
-    val duJour = setlists.filter { it.date == aujourdHui }
-    val aVenir = setlists.filter { it.date != aujourdHui }
-    val montrees = duJour.take(2) + aVenir.take(if (estEink) 2 else 3)
-    val etats by remember(montrees.map { it.uuid }) { source.etatsSetlists(montrees.map { it.uuid }) }.collectAsState(initial = emptyMap())
-    val noms = formations.associate { it.formation.uuid to it.formation.nom }
-
-    // L'accueil attend que la base ait répondu. Sur une liseuse, il attend aussi l'état hors ligne des
-    // setlists montrées : chaque changement de l'écran y est un rafraîchissement, l'accueil s'affiche
-    // donc une seule fois, complet (pas d'étiquettes « Prête hors ligne » qui arrivent après coup).
-    if (setlistsLues == null || recentesLues == null || (estEink && !montrees.all { it.uuid in etats })) {
-        Chargement()
-        return
-    }
-    if (oeuvres.isEmpty() && setlists.isEmpty() && recues.isEmpty()) {
-        EcranVide(stringResource(R.string.bibliotheque_vide_titre), stringResource(R.string.bibliotheque_vide_message))
-        return
-    }
-    Column(Modifier.fillMaxSize().then(defilementVertical()).padding(bottom = 16.dp).testTag("accueil")) {
-        for (s in duJour.take(2)) {
-            CarteDuJour(s, etats[s.uuid], aujourdHui, noms[s.ensemble], navigateur)
-        }
-        EnTeteSection(
-            stringResource(R.string.bibliotheque_setlists_a_venir),
-            action = stringResource(R.string.bibliotheque_toutes_setlists),
-            surAction = { navigateur.aller(RouteSetlists) },
-        )
-        val suivantes = aVenir.take(if (estEink) 2 else 3)
-        if (suivantes.isEmpty()) {
-            TexteDiscret(stringResource(R.string.bibliotheque_aucune_setlist_a_venir))
-        }
-        for (s in suivantes) {
-            LigneSetlist(s, etats[s.uuid], aujourdHui, { navigateur.aller(RouteSetlist(s.uuid)) }, formation = noms[s.ensemble])
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = LocalNuancier.current.ligne)
-        }
-        EnTeteSection(
-            stringResource(R.string.bibliotheque_ouvertes_recemment),
-            action = if (recentes.size > 3) stringResource(R.string.bibliotheque_voir_tout) else null,
-            surAction = { surRubrique(Rubriques.RECENTS) },
-        )
-        if (recentes.isEmpty()) {
-            TexteDiscret(stringResource(R.string.bibliotheque_recents_vide_message))
-        }
-        for (r in recentes.take(3)) {
-            LigneRecente(r, maintenant, navigateur)
-        }
-        if (recues.isNotEmpty()) {
-            EnTeteSection(stringResource(R.string.bibliotheque_rubrique_recues))
-            LigneSimple(
-                titre = pluralStringResource(R.plurals.bibliotheque_recues_attente, recues.size, recues.size),
-                detail = stringResource(R.string.bibliotheque_recues_explication),
-                surClic = { surRubrique(Rubriques.RECUES) },
-                modifier = Modifier.testTag("rappel-recues"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TexteDiscret(texte: String) {
-    Text(
-        texte,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
-}
-
-/** La setlist du jour, en grand : quand, où, son état hors ligne, et « Jouer la setlist ». */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CarteDuJour(setlist: SetlistResume, etat: EtatSetlistHorsLigne?, aujourdHui: LocalDate, formation: String?, navigateur: Navigateur) {
-    val n = LocalNuancier.current
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (estEink) MaterialTheme.colorScheme.surface else n.accentFond,
-        border = androidx.compose.foundation.BorderStroke(n.bordure, if (estEink) MaterialTheme.colorScheme.onSurface else n.accentFond),
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("carte-du-jour"),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.bibliotheque_aujourdhui).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (ecranEtroit) {
-                Text(setlist.titre, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                EtiquetteEtat(etat)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        setlist.titre,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    EtiquetteEtat(etat)
+private fun PageMorceaux(filtre: String, lu: Lu, maintenant: Instant, navigateur: Navigateur, surFiltre: (String) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Filtres(filtre, lu.recues.size, surFiltre)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (filtre) {
+                Rubriques.FAVORIS -> ListeOeuvres(remember(lu.oeuvres) { lu.oeuvres.filter { it.favori } }, lu.parties, null, navigateur, Modifier.testTag("favoris")) {
+                    EcranVide(stringResource(R.string.bibliotheque_favoris_vide_titre), stringResource(R.string.bibliotheque_favoris_vide_message))
+                }
+                Rubriques.RECENTS -> if (lu.recentes.isEmpty()) {
+                    EcranVide(stringResource(R.string.bibliotheque_recents_vide_titre), stringResource(R.string.bibliotheque_recents_vide_message))
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        ListeAdaptee(lu.recentes, cle = { it.partie.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { r ->
+                            LigneRecente(r, maintenant, navigateur)
+                        }
+                    }
+                }
+                Rubriques.RECUES -> PartitionsRecues(lu.recues, maintenant, navigateur)
+                else -> ListeOeuvres(lu.oeuvres, lu.parties, null, navigateur, Modifier.testTag("toutes")) {
+                    EcranVide(stringResource(R.string.bibliotheque_vide_titre), stringResource(R.string.bibliotheque_vide_message))
                 }
             }
-            Text(
-                listOfNotNull(Formats.quandEtOu(setlist.date, setlist.heure, setlist.lieu, aujourdHui), formation).joinToString(" · "),
-                style = MaterialTheme.typography.bodyLarge,
+        }
+    }
+}
+
+/** Les filtres de « Morceaux » ; le nombre de partitions reçues est écrit : c'est ce qui reste à ranger. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Filtres(choisi: String, nbRecues: Int, surChoix: (String) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = margeCartes).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (filtre in Rubriques.FILTRES) {
+            val libelle = stringResource(
+                when (filtre) {
+                    Rubriques.TOUTES -> R.string.accueil_filtre_tous
+                    Rubriques.FAVORIS -> R.string.bibliotheque_rubrique_favoris
+                    Rubriques.RECENTS -> R.string.accueil_filtre_recents
+                    else -> R.string.accueil_filtre_recues
+                },
             )
-            Spacer(Modifier.height(4.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val premier = etat?.premier
-                BoutonPrincipal(
-                    stringResource(R.string.bibliotheque_jouer_setlist),
-                    { navigateur.aller(RouteLecture(setlist = setlist.uuid, element = premier?.cle)) },
-                    actif = premier != null,
-                )
-                BoutonSecondaire(stringResource(R.string.bibliotheque_voir_setlist), { navigateur.aller(RouteSetlist(setlist.uuid)) })
+            val texte = if (filtre == Rubriques.RECUES && nbRecues > 0) stringResource(R.string.accueil_filtre_nombre, libelle, nbRecues) else libelle
+            Puce(texte, filtre == choisi, Modifier.testTag("filtre:$filtre")) { surChoix(filtre) }
+        }
+    }
+}
+
+/** Les partitions reçues pas encore rangées sur le NAS, lisibles tout de suite, et l'écran qui s'en occupe. */
+@Composable
+private fun PartitionsRecues(recues: List<EnvoiImport>, maintenant: Instant, navigateur: Navigateur) {
+    Column(Modifier.fillMaxSize()) {
+        Carte(Modifier.padding(horizontal = margeCartes, vertical = 8.dp)) {
+            Rangee(stringResource(R.string.bibliotheque_gerer_recues), icone = R.drawable.accueil_recues) { navigateur.aller(RouteRecues) }
+        }
+        if (recues.isEmpty()) {
+            EcranVide(stringResource(R.string.bibliotheque_recues_vide_titre), stringResource(R.string.bibliotheque_recues_vide_message))
+        } else {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                ListeAdaptee(recues, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { r ->
+                    LigneRecue(r, maintenant, navigateur)
+                }
             }
         }
     }

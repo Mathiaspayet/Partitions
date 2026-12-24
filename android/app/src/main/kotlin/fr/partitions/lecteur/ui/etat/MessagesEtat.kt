@@ -8,6 +8,8 @@ import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
 import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
+import fr.partitions.lecteur.ui.navigation.RouteRubrique
+import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.noyau.reseau.NasInjoignable
 import fr.partitions.noyau.reseau.Telechargeur
 import fr.partitions.noyau.synchro.EtatSynchro
@@ -58,7 +60,7 @@ object MessagesEtat {
             e.majRequise -> MessageEtat(TEXTE_MAJ_REQUISE, TonBandeau.ATTENTION, "Mettre à jour", RouteMiseAJour)
             s.placeManquante != null && s.placeManquante > 0 -> MessageEtat(
                 Telechargeur.Issue.PlaceInsuffisante(s.placeManquante).message + " " + OrchestrateurSynchro.TEXTE_LIBERER,
-                TonBandeau.ATTENTION, "Voir", RouteEtatSynchro,
+                TonBandeau.ATTENTION, "Libérer", RouteRubrique(Rubrique.TABLETTE.name),
             )
             s.rejetsNonVus > 0 -> MessageEtat(
                 if (s.rejetsNonVus == 1) "1 modification refusée par le NAS : elle reste gardée sur la tablette."
@@ -94,14 +96,9 @@ object MessagesEtat {
         else -> "Modification"
     }
 
-    /** « 3 modifications de cette tablette pas encore envoyées au NAS. » */
-    fun enAttente(n: Int): String = when (n) {
-        0 -> "Tout est envoyé au NAS."
-        1 -> "1 modification de cette tablette pas encore envoyée au NAS."
-        else -> "$n modifications de cette tablette pas encore envoyées au NAS."
-    }
+    /** Ce qui attend d'être envoyé : « 3 modifications ». */
+    fun enAttente(n: Int): String = if (n == 0) "Tout est envoyé au NAS" else Formats.nombre(n, "modification")
 
-    /** « 2 annotations de Sacha en attente » (§12.3 règle 9). */
-    fun enAttenteDe(n: Int, nom: String): String =
-        "${Formats.nombre(n, "annotation")} de $nom en attente : ${if (n <= 1) "elle partira" else "elles partiront"} quand la tablette sera reliée au compte de $nom."
+    /** « 2 annotations de Sacha » : elles attendent que la tablette soit reliée au compte de Sacha (§12.3 règle 9). */
+    fun enAttenteDe(n: Int, nom: String): String = "${Formats.nombre(n, "annotation")} de $nom"
 }

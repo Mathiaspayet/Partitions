@@ -1,40 +1,28 @@
 {% extends "web/base.html" %}
 {% block titre %}Déconnecter « {{ appareil.nom }} »{% endblock %}
+{% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li><a href="{% url 'synchro:tablettes' %}">Tablettes</a></li>
-  <li><span aria-current="page">Déconnecter « {{ appareil.nom }} »</span></li>
+  <li><span aria-current="page">Déconnecter</span></li>
 </ol></nav>
-<div class="entete-page">
-  <div>
-    <h1>Déconnecter « {{ appareil.nom }} » ?</h1>
-    <p class="sous-titre">Tablette de {{ appareil.utilisateur.profil.nom_affiche }}{% if appareil.modele %} · {{ appareil.modele }}{% endif %}</p>
-  </div>
-</div>
+<div class="entete-page"><h1>Déconnecter « {{ appareil.nom }} » ?</h1></div>
 
 {% if not appareil.actif %}
 <div class="alerte section">
   {% icone "info" %}
-  <p class="sans-marge">Cette tablette est déjà déconnectée. Pour la relier de nouveau, <a href="{% url 'synchro:ajouter_tablette' %}">ajoutez-la avec un nouveau code</a>.</p>
+  <p>Cette tablette est déjà déconnectée. Pour la relier de nouveau, <a href="{% url 'synchro:ajouter_tablette' %}">ajoutez-la avec un nouveau code</a>.</p>
 </div>
 {% else %}
-{% if appareil.utilisateur_id != request.user.pk %}
-<div class="alerte section">
-  {% icone "info" %}
-  <p class="sans-marge">C'est la tablette de {{ appareil.utilisateur.profil.nom_affiche }}. Vous pouvez la déconnecter
-     depuis votre compte ; l'historique notera que c'est vous qui l'avez fait.</p>
-</div>
-{% endif %}
-<section class="carte texte section">
-  <p>La tablette ne pourra plus se synchroniser avec le NAS : elle ne recevra plus rien et n'enverra plus rien.</p>
-  <ul>
-    <li>Elle <strong>garde</strong> ses partitions, ses annotations et ses setlists, et continue de les afficher sans réseau.</li>
-    <li>Les annotations qu'elle n'a pas encore envoyées restent sur la tablette. Pour les envoyer, reliez-la de nouveau avec un nouveau code.</li>
-    <li>Utile pour une tablette perdue, vendue ou remplacée.</li>
-  </ul>
+<section class="carte">
+  {% if appareil.utilisateur_id != request.user.pk %}
+  <p><strong>C'est la tablette de {{ appareil.utilisateur.profil.nom_affiche }}.</strong> L'historique notera que c'est vous.</p>
+  {% endif %}
+  <p>Elle ne recevra plus rien du NAS et n'enverra plus rien. Elle <strong>garde</strong> ses partitions et ses annotations,
+     même celles pas encore envoyées : elles partiront si vous la reliez de nouveau.</p>
   <form method="post" action="{% url 'synchro:revoquer' appareil.uuid %}" class="rangee marge-haut">
     {% csrf_token %}
-    <button type="submit" class="bouton danger">{% icone "fermer" %}Déconnecter la tablette</button>
+    <button type="submit" class="bouton danger">Déconnecter<span class="visuellement-cache"> la tablette</span></button>
     <a class="bouton secondaire" href="{% url 'synchro:tablettes' %}">Annuler</a>
   </form>
 </section>

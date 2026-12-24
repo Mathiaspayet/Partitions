@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
@@ -22,6 +21,7 @@ import fr.partitions.lecteur.AppliPartitions
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.essai.ouvrirRubrique
 import fr.partitions.lecteur.ui.bibliotheque.Rubriques
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
@@ -88,13 +88,15 @@ class RepereSceneTest {
             assertTrue("« Quitter la scène » dans la bibliothèque", present("quitter-scene"))
 
             // L'écran Synchronisation dit pourquoi le bouton est grisé, et comment en sortir.
-            compose.onNodeWithText("Synchronisation").performClick()
+            compose.ouvrirRubrique(Rubriques.PLUS)
+            attendre("rangee:SYNCHRONISATION")
+            compose.onNodeWithTag("rangee:SYNCHRONISATION").performClick()
             attendre("etat:synchroniser")
             compose.onNode(hasTestTag("etat:synchroniser") and isNotEnabled()).assertExists()
             compose.onNodeWithTag("etat:scene").assertExists()
             compose.onNodeWithText("Pas de synchronisation en mode scène", substring = true).assertExists()
-            compose.onNode(hasContentDescription("Retour")).performClick()
-            attendreBibliotheque()
+            // Sur la tablette, la synchronisation s'ouvre à côté de la liste : la bibliothèque est restée là, avec son repère.
+            assertTrue(present("quitter-scene"))
 
             // Appui court : on reste en scène.
             compose.onNodeWithTag("quitter-scene").performTouchInput { down(center) }
@@ -110,7 +112,9 @@ class RepereSceneTest {
             compose.waitUntil(5_000) { !conteneur.etatScene.enScene }
             compose.waitForIdle()
             assertFalse(present("repere-scene"))
-            compose.onNodeWithText("Synchronisation").performClick()
+            compose.ouvrirRubrique(Rubriques.PLUS)
+            attendre("rangee:SYNCHRONISATION")
+            compose.onNodeWithTag("rangee:SYNCHRONISATION").performClick()
             attendre("etat:synchroniser")
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("etat:synchroniser") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             assertFalse(present("etat:scene"))

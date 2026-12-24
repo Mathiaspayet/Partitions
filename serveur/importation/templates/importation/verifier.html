@@ -14,11 +14,11 @@
 <div class="entete-page entete-verification">
   <div>
     <h1>{{ titre }}</h1>
-    <p class="sous-titre">{{ nom }}{% if imp.nb_pages %} · {{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }}{% endif %} · {{ source }} le {{ imp.cree_le|date:"j F Y à H:i" }}</p>
+    <p class="sous-titre">{% if imp.nb_pages %}{{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }} · {% endif %}{{ nom }}<br>{{ source|capfirst }} le {{ imp.cree_le|date:"j F Y à H:i" }}</p>
   </div>
   <div class="actions">
-    {% if donnees.file.rang %}<span class="badge">{{ donnees.file.rang }} sur {{ donnees.file.total }} à vérifier</span>{% endif %}
-    {% if imp.chemin_pdf %}<a class="bouton secondaire" href="{% url 'importation:pdf' imp.uuid %}" target="_blank" rel="noopener">{% icone "lire" %}Ouvrir le PDF</a>{% endif %}
+    {% if donnees.file.total > 1 %}<span class="discret">{{ donnees.file.rang }} sur {{ donnees.file.total }}<span class="visuellement-cache"> à vérifier</span></span>{% endif %}
+    {% if imp.chemin_pdf %}<a class="bouton secondaire" href="{% url 'importation:pdf' imp.uuid %}" target="_blank" rel="noopener"><span class="visuellement-cache">Ouvrir le </span>PDF</a>{% endif %}
     {% if editable %}<button type="button" class="bouton-icone cadre" data-action="raccourcis" title="Raccourcis clavier (?)" aria-label="Raccourcis clavier">{% icone "info" 20 %}</button>{% endif %}
   </div>
 </div>
@@ -27,18 +27,18 @@
 
 {% if en_validation %}
   <div class="alerte">
-    {% icone "info" %}<p><strong>Rangement en cours.</strong> Le service d'import range les parties dans la bibliothèque ; cette page se met à jour toute seule.</p>
+    {% icone "info" %}<p><strong>Rangement en cours…</strong></p>
   </div>
 {% elif imp.etat == "valide" %}
   <div class="alerte succes">
     {% icone "succes" %}
     <div>
-      <p><strong>Cet import est validé</strong>{% if imp.valide_le %} (le {{ imp.valide_le|date:"j F Y à H:i" }}){% endif %} : {{ imp.parties|length }} partie{{ imp.parties|length|pluralize }} rangée{{ imp.parties|length|pluralize }} dans la bibliothèque.</p>
-      {% if oeuvres %}<p>Œuvre{{ oeuvres|length|pluralize }} :{% for oeuvre in oeuvres %} <a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %},{% endif %}{% endfor %}</p>{% endif %}
+      <p><strong>Cet import est validé :</strong> {{ imp.parties|length }} partie{{ imp.parties|length|pluralize }} rangée{{ imp.parties|length|pluralize }}{% if imp.valide_le %} le {{ imp.valide_le|date:"j F Y" }}{% endif %}.</p>
+      {% if oeuvres %}<p class="oeuvres-rangees">{% for oeuvre in oeuvres %}<a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
       {% if imp.message %}<p>{{ imp.message }}</p>{% endif %}
     </div>
   </div>
-  <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a></p>
+  <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">Retour aux imports</a></p>
 {% elif imp.etat == "ecarte" %}
   <div class="alerte attention">
     {% icone "attention" %}
@@ -48,7 +48,7 @@
     </div>
   </div>
   <div class="rangee">
-    <a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a>
+    <a class="bouton secondaire" href="{% url 'importation:liste' %}">Retour aux imports</a>
     {% if peut_reprendre %}
     <form method="post" action="{% url 'importation:reprendre' imp.uuid %}" class="en-ligne">{% csrf_token %}<button type="submit" class="bouton">Reprendre cet import</button></form>
     {% endif %}
@@ -62,7 +62,6 @@
         {% elif progression.etape == "envoi" or progression.etape == "interrompu" %}Les photos de cet envoi ne sont pas toutes arrivées.
         {% elif progression.etape == "reception" %}Fichier reçu, mise en place dans la bibliothèque…
         {% else %}En attente d'analyse{% endif %}</strong></p>
-      <p class="discret sans-marge">La page de vérification s'ouvre toute seule dès que l'analyse est finie.</p>
       {% if progression.etape == "analyse" and progression.total %}<progress max="{{ progression.total }}" value="{{ progression.fait }}"></progress>{% endif %}
     </div>
   </div>
@@ -70,14 +69,14 @@
   <div class="alerte">
     {% icone "info" %}<p>Cette partition a été envoyée par quelqu'un d'autre : cette personne ou l'administrateur la vérifie, puis elle entre dans la bibliothèque.</p>
   </div>
-  <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a></p>
+  <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">Retour aux imports</a></p>
 {% elif not editable %}
   <div class="alerte danger">
     {% icone "erreur" %}
     <p>{{ imp.message|default:"Cet import n'a pas pu être lu." }}</p>
   </div>
   <div class="rangee">
-    <a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a>
+    <a class="bouton secondaire" href="{% url 'importation:liste' %}">Retour aux imports</a>
     <form method="post" action="{% url 'importation:ecarter' imp.uuid %}" class="en-ligne">{% csrf_token %}<input type="hidden" name="suivant" value="non"><button type="submit" class="bouton discret">Écarter</button></form>
   </div>
 {% endif %}
@@ -89,7 +88,7 @@
     <div>
       <p>{{ imp.message }}</p>
       {% if imp.etat == "erreur" %}
-      <form method="post" action="{% url 'importation:reprendre' imp.uuid %}" class="en-ligne">{% csrf_token %}<button type="submit" class="bouton discret">{% icone "rafraichir" %}Relancer l'analyse</button></form>
+      <form method="post" action="{% url 'importation:reprendre' imp.uuid %}" class="en-ligne">{% csrf_token %}<button type="submit" class="bouton discret">Relancer l'analyse</button></form>
       {% endif %}
     </div>
   </div>
@@ -117,11 +116,11 @@
   {% endif %}
 
   {% if dossier_de_claude %}
-  <p class="discret">Dossier « {{ dossier_de_claude }} » : les fichiers envoyés de ce dossier qui portent le même titre sont rangés dans une seule œuvre.</p>
+  <p class="discret">Dossier « {{ dossier_de_claude }} » : même titre, un seul morceau.</p>
   {% endif %}
 
   <div id="verification" data-verification>
-    <noscript><div class="alerte danger">{% icone "erreur" %}<p>La vérification a besoin de JavaScript : activez-le dans votre navigateur, puis rechargez la page.</p></div></noscript>
+    <noscript><div class="alerte danger">{% icone "erreur" %}<p>La vérification a besoin de JavaScript : activez-le, puis rechargez la page.</p></div></noscript>
     <p class="discret chargement"><span class="indicateur visible" aria-hidden="true"></span> Préparation des pages…</p>
   </div>
   {{ donnees|json_script:"donnees-verification" }}
@@ -130,12 +129,12 @@
     <div class="conteneur barre-contenu">
       <div class="barre-resume">
         <span data-resume aria-live="polite"></span>
-        <span class="etat-enregistrement" data-etat-enregistrement aria-live="polite"></span>
+        <span class="barre-details"><span class="non-rangees" data-non-rangees aria-live="polite"></span><span class="etat-enregistrement" data-etat-enregistrement aria-live="polite"></span></span>
       </div>
       <div class="barre-actions">
-        <button type="button" class="bouton discret" data-action="ecarter-import">Écarter l'import</button>
+        <button type="button" class="bouton discret" data-action="ecarter-import">Écarter<span class="visuellement-cache"> l'import</span></button>
         <button type="button" class="bouton" data-action="valider" title="Ctrl + Entrée">
-          {% icone "coche" %}{% if donnees.urls.suivant %}Valider et passer au suivant{% else %}Valider{% endif %}
+          Valider{% if donnees.urls.suivant %}<span class="visuellement-cache"> et passer au suivant</span>{% endif %}
           <kbd class="raccourci">Ctrl ↵</kbd>
         </button>
       </div>
@@ -168,7 +167,7 @@
         <tbody>
           <tr><td><kbd>J</kbd> / <kbd>K</kbd></td><td>Partie suivante / précédente</td></tr>
           <tr><td><kbd>N</kbd></td><td>Prochaine partie à vérifier</td></tr>
-          <tr><td><kbd>I</kbd> · <kbd>P</kbd> · <kbd>T</kbd></td><td>Aller à l'instrument, au pupitre, au titre de l'œuvre</td></tr>
+          <tr><td><kbd>I</kbd> · <kbd>P</kbd> · <kbd>T</kbd></td><td>Aller à l'instrument, au pupitre, au titre du morceau</td></tr>
           <tr><td><kbd>X</kbd></td><td>Écarter la partie (ou la remettre)</td></tr>
           <tr><td><kbd>R</kbd></td><td>Réunir la partie avec la précédente</td></tr>
           <tr><td><kbd>C</kbd></td><td>Couper avant la page choisie (ou réunir)</td></tr>

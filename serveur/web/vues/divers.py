@@ -4,10 +4,12 @@ from django.core.paginator import Paginator
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_GET, require_http_methods
 
 from bibliotheque import corbeille, droits, taches
-from bibliotheque.models import Ensemble, Historique, Oeuvre, Profil, Reglage, Setlist, Tache
+from bibliotheque.models import Ensemble, Historique, Oeuvre, Partie, Profil, Reglage, Setlist, Tache
 
 from .. import aide as aide_textes
 from .. import ecritures, manquants as calcul_manquants
@@ -44,6 +46,16 @@ def _mon_profil(request, adresse):
         par=request.user, resume="Profil modifié ({champs}).",
     )
     return formulaire, retour(request, adresse, "Profil enregistré." if changes else "Rien n'a changé.")
+
+
+@login_required
+@require_GET
+def plus(request):
+    """Le reste du menu : ce qui ne tient pas dans la barre d'un téléphone (§8.2)."""
+    from synchro.models import Appareil
+
+    tablettes = droits.visibles(request.user, Appareil).filter(actif=True).count()
+    return render(request, "web/plus.html", {"nb_tablettes": tablettes})
 
 
 @login_required
@@ -88,6 +100,10 @@ def _reglages(request):
             historique.tracer("reglage", None, par=request.user, via="web",
                               resume=f"Seuil de « Valider les imports sûrs » réglé à {int(valeur * 100)} %.")
             return retour(request, adresse_import, "Seuil enregistré.")
+    from connecteur.models import JetonOAuth
+    from exploitation.views import constat
+    from synchro.models import Appareil
+
     return render(
         request,
         "web/reglages.html",
@@ -95,6 +111,13 @@ def _reglages(request):
             "formulaire": formulaire,
             "seuil": int(round(float(seuil) * 100)),
             "comptes": comptes(),
+            # La valeur actuelle de chaque rangée : on sait sans l'ouvrir.
+            "nb_tablettes": Appareil.objects.filter(actif=True).count(),
+            "nb_claude": JetonOAuth.objects.filter(
+                rafraichissement_expire_le__gt=timezone.now(), utilisateur__is_active=True
+            ).count(),
+            "nb_corbeille": len(_elements_corbeille(request.user)),
+            "etat": constat(),
             "rubrique": "reglages",
             "sujet_aide": "sauvegardes",
         },
@@ -107,8 +130,13 @@ def _reglages(request):
 # ---------------------------------------------------------------------------
 
 
+GENRES_CORBEILLE = {Oeuvre: "Morceau", Partie: "Partie", Ensemble: "Formation", Setlist: "Setlist"}
+
+
 def _elements_corbeille(compte):
     """Toute la corbeille pour un administrateur ; pour un autre, ce qu'il a ajouté et peut restaurer (§4.7)."""
+    from exploitation.outils import heure_texte
+
     regard = droits.Regard(compte)
     elements = []
     for modele in corbeille.MODELES_AFFICHES:
@@ -123,7 +151,10 @@ def _elements_corbeille(compte):
                     "objet": objet,
                     "type": objet.TYPE_SYNCHRO,
                     "nom": corbeille.nom_objet(objet, majuscule=True),
+                    "titre": getattr(objet, "titre", "") or getattr(objet, "nom", "") or str(objet),
+                    "genre": GENRES_CORBEILLE[modele],
                     "quand": objet.supprime_le,
+                    "quand_texte": heure_texte(objet.supprime_le),
                     "lot": str(objet.lot_suppression) if objet.lot_suppression else "",
                 }
             )
@@ -183,6 +214,15 @@ LIENS_OBJETS = {"oeuvre": "web:oeuvre", "ensemble": "web:ensemble", "setlist": "
 MODELES_LIENS = {"oeuvre": Oeuvre, "ensemble": Ensemble, "setlist": Setlist}
 
 
+def _jour(moment):
+    """Le titre d'un groupe : « Aujourd'hui », « Hier », « Lundi 21 décembre » (et l'année si ce n'est pas celle-ci)."""
+    jour, aujourd_hui = timezone.localtime(moment).date(), timezone.localdate()
+    ecart = (aujourd_hui - jour).days
+    if ecart in (0, 1):
+        return "Hier" if ecart else "Aujourd'hui"
+    return date_format(jour, "l j F" if jour.year == aujourd_hui.year else "l j F Y").capitalize()
+
+
 def _ajouter_liens(lignes, compte):
     """
     Le lien de chaque ligne vers sa fiche (oeuvre, formation, setlist). Un élément à la corbeille n'a
@@ -197,6 +237,7 @@ def _ajouter_liens(lignes, compte):
         if uuids:
             etats[type_objet] = dict(regard.visibles(modele).filter(uuid__in=uuids).values_list("uuid", "supprime"))
     for ligne in lignes:
+        ligne.jour = _jour(ligne.quand)
         ligne.lien, ligne.a_la_corbeille = "", False
         nom = LIENS_OBJETS.get(ligne.objet_type)
         if not nom or not ligne.objet_uuid or ligne.objet_uuid not in etats.get(ligne.objet_type, {}):

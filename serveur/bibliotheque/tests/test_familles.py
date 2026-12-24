@@ -24,7 +24,7 @@ class FamillesContratTests(SimpleTestCase):
                 yield cas
 
     def test_contrat_bien_rempli(self):
-        for nom, minimum in (("noms_courts", 8), ("mes_groupes", 6), ("groupes_choisis", 6), ("parties_montrees", 15)):
+        for nom, minimum in (("noms_courts", 8), ("mes_groupes", 6), ("mes_instruments", 3), ("groupes_choisis", 6), ("parties_montrees", 30)):
             self.assertGreaterEqual(len(self.contrat[nom]), minimum, nom)
         noms = [cas["nom"] for cas in self.contrat["parties_montrees"]]
         self.assertEqual(len(noms), len(set(noms)))
@@ -43,6 +43,13 @@ class FamillesContratTests(SimpleTestCase):
                 familles.mes_groupes(cas["pupitres"], self.instruments, cas["utilisateur"], cas["ensemble"]), cas["attendu"]
             )
 
+    def test_mes_instruments(self):
+        for cas in self.cas("mes_instruments"):
+            for pupitres in (cas["pupitres"], cas["pupitres"][::-1]):
+                self.assertEqual(
+                    familles.mes_instruments(pupitres, self.instruments, cas["utilisateur"], cas["ensemble"]), cas["attendu"]
+                )
+
     def test_groupes_choisis(self):
         for cas in self.cas("groupes_choisis"):
             self.assertEqual(familles.groupes_choisis(cas["choix"], cas["miens"], cas["presents"]), cas["attendu"])
@@ -51,9 +58,10 @@ class FamillesContratTests(SimpleTestCase):
         for cas in self.cas("parties_montrees"):
             # Le résultat ne dépend pas de l'ordre dans lequel la base donne les parties.
             for parties in (cas["parties"], cas["parties"][::-1]):
-                self.assertEqual(
-                    familles.parties_montrees(parties, self.instruments, cas["groupes"], cas["ma_partie"]), cas["attendu"]
+                montrees = familles.parties_montrees(
+                    parties, self.instruments, cas["groupes"], cas["ma_partie"], cas.get("mes_instruments", ())
                 )
+                self.assertEqual(montrees, cas["attendu"])
 
     def test_un_instrument_a_la_corbeille_ne_bloque_pas_les_noms_courts(self):
         autre = {"uuid": "x", "nom": "Bari", "groupe": "Saxophones", "ordre": 1}

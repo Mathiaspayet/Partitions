@@ -14,6 +14,7 @@ from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits, parties as versions
@@ -44,25 +45,29 @@ def bibliotheque(request):
         if formulaire.is_valid():
             oeuvre = ecritures.creer_oeuvre(formulaire.cleaned_data, par=request.user)
             return retour(request, reverse("web:oeuvre", args=[oeuvre.uuid]), f"Œuvre « {oeuvre.titre} » créée.")
-        return erreur(request, reverse("web:bibliotheque"), "Pour créer une œuvre, donnez au moins son titre.")
+        return erreur(request, reverse("web:bibliotheque"), "Pour créer un morceau, donnez au moins son titre.")
     criteres = recherche.Criteres.depuis(request.GET)
     resultats = recherche.chercher(criteres, request.user)
     page = Paginator(resultats, recherche.PAR_PAGE).get_page(request.GET.get("page"))
     parametres = request.GET.copy()
     parametres.pop("page", None)
+    filtres = recherche.choix_des_filtres(request.user)
     contexte = {
         "criteres": criteres,
         "page": page,
         "nb_resultats": len(resultats),
         "parametres": parametres.urlencode(),
-        "filtres": recherche.choix_des_filtres(request.user),
+        "filtres": filtres,
+        "poses": recherche.filtres_poses(criteres, filtres, request.GET),
+        "fragment": est_htmx(request),
         "formulaire_oeuvre": FormulaireNouvelleOeuvre(),
         "rubrique": "bibliotheque",
         "sujet_aide": "importer",
     }
-    if est_htmx(request):
-        return render(request, "web/bibliotheque/_resultats.html", contexte)
-    return render(request, "web/bibliotheque/liste.html", contexte)
+    reponse = render(request, "web/bibliotheque/_resultats.html" if contexte["fragment"] else "web/bibliotheque/liste.html", contexte)
+    # Même adresse, deux réponses : sans cela, « Retour » du navigateur montrerait les résultats seuls, sans la page.
+    patch_vary_headers(reponse, ["HX-Request"])
+    return reponse
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +101,8 @@ def _choix_par_formation(oeuvre, parties, correspondances, compte_qui_lit):
     for pupitre in Pupitre.objets_actifs.filter(ensemble__in=visibles_ici).select_related("ensemble"):
         formations_par_compte.setdefault(pupitre.utilisateur_id, {})[pupitre.ensemble_id] = pupitre.ensemble
     resultat = []
-    for compte in comptes(compte_qui_lit):
+    courts = repertoire.libelles_courts(parties)  # « Auto : Baryton » : le nom entier est dans la liste
+    for compte in sorted(comptes(compte_qui_lit), key=lambda c: c != compte_qui_lit):  # la sienne d'abord
         lignes = []
         for ensemble in [None] + sorted(formations_par_compte.get(compte.pk, {}).values(), key=lambda e: e.nom):
             trouvee = correspondances.partie(compte, oeuvre, ensemble)
@@ -111,6 +117,7 @@ def _choix_par_formation(oeuvre, parties, correspondances, compte_qui_lit):
                 {
                     "ensemble": ensemble,
                     "trouvee": None if trouvee in (None, TACET) else trouvee,
+                    "court": None if trouvee in (None, TACET) else courts.get(trouvee.pk, trouvee.libelle_affiche),
                     "tacet": trouvee == TACET,
                     "valeur": valeur,
                 }
@@ -170,17 +177,20 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         for ensemble in visibles(request, Ensemble).order_by("archive", "nom")
         for ligne in [lignes_repertoire.get(ensemble.pk)]
     ]
+    boutons = repertoire.parties_de_la_fiche(
+        request.user, oeuvre, correspondances.uuid_partie(request.user, oeuvre, origine), origine
+    )
+    premiere = next(iter(boutons["miennes"] + boutons["autres"]), {}).get("uuid")
     return {
         "oeuvre": oeuvre,
         "parties": parties,
+        "apercu": next((partie for partie in parties if str(partie.uuid) == premiere), None),  # la mienne, ou presque
         "ma_partie": None if ma_partie in (None, TACET) else ma_partie,
         "tacet": ma_partie == TACET,
         "origine": origine,
         "suite_origine": repertoire.suite_d_origine(origine),
         "adresse_origine": repertoire.adresse_du_morceau(origine, oeuvre) if origine else "",
-        "boutons": repertoire.parties_de_la_fiche(
-            request.user, oeuvre, correspondances.uuid_partie(request.user, oeuvre, origine), origine
-        ),
+        "boutons": boutons,
         "au_repertoire": repertoire.formations_de_la_fiche(request.user, oeuvre),
         "choix": _choix_par_formation(oeuvre, parties, correspondances, request.user),
         "formations": formations,
@@ -304,7 +314,7 @@ def _action_oeuvre(request, objet, adresse):
         actives = _parties_dans_l_ordre(objet)
         rang = next((i for i, partie in enumerate(actives) if str(partie.uuid) == request.POST.get("partie")), None)
         if rang is None:
-            return HttpResponseBadRequest("Cette partie n'est pas (ou plus) dans l'œuvre : rechargez la page.")
+            return HttpResponseBadRequest("Cette partie n'est pas (ou plus) dans ce morceau : rechargez la page.")
         voisin = rang - 1 if request.POST.get("sens") == "monter" else rang + 1
         if 0 <= voisin < len(actives):
             actives[rang], actives[voisin] = actives[voisin], actives[rang]

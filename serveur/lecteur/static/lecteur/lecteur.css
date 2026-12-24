@@ -1,29 +1,121 @@
 /*
- * Lecteur web — plein écran, sans en-tête du site : la partition prend toute la place.
+ * Lecteur web — plein écran, sans en-tête du site : la partition prend toute la place, le reste s'efface.
  *
- * Couleurs du menu reprises de la charte (web/partitions.css) ; le fond de la scène suit le thème de
- * lecture (couleur « papier » de themes.mjs, posée par le JavaScript). Zones tactiles ≥ 44 px.
+ * Deux familles de couleurs, à ne pas mélanger :
+ * - les barres, la palette, les fenêtres et les messages sont ceux du site : mêmes noms et mêmes valeurs que la
+ *   charte (web/partitions.css, un test les compare), clairs ou sombres selon l'appareil ;
+ * - ce qui est posé sur la page (repère, bouton du menu, agrandissement, page de pause) suit le thème de lecture
+ *   choisi par le musicien : --encre-lecture, --accent-lecture, --ombre-lecture et --fond-lecture (la couleur
+ *   « papier » de themes.mjs, posée par le JavaScript). La nuit ne change jamais seule la page qu'on joue.
+ * Zones tactiles d'au moins 44 px.
  */
 
+/* La même police que le site, au même endroit : elle est déjà là quand on ouvre une partition. */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("../web/polices/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0-B6, U+B8-10FFFF; /* sans son « · », trop serré : la police suivante le dessine */
+}
+
 :root {
-  --encre: #1d1b17;
-  --surface: #fffdf8;
-  --surface-2: #f0eadd;
-  --ligne: #e4dccc;
-  --ligne-forte: #c9bea9;
-  --accent: #1f3a5f;
-  --accent-fond: #1f3a5f;
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-2: #f1f2f4;
+  --encre: #14161a;
+  --encre-2: #5a6069;
+  --ligne: #e3e5e8;
+  --ligne-forte: #c5c9cf;
+  --trait-champ: #828891;
+  --accent: #21507b;
+  --accent-fond: #21507b;
+  --accent-fond-survol: #1a3f61;
+  --accent-doux: #e7ecf1;
   --sur-accent: #ffffff;
-  --attention-doux: #f7ebd2;
-  --attention: #7f5300;
-  --danger-doux: #f7e5e1;
-  --danger: #9b2c2c;
-  --focus: #3d73b8;
+  --focus: #21507b;
+  --danger: #b3261e;
+  --danger-doux: #fbebea;
+  --attention: #7a4f00;
+  --attention-doux: #fbf1dc;
+  --voile: rgba(20, 22, 26, 0.42);
+  --ombre-2: 0 0 0 1px rgba(18, 22, 28, 0.05), 0 8px 28px -6px rgba(18, 22, 28, 0.2);
+  --police-texte: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2369707a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --rayon: 20px;
+  --rayon-petit: 14px;
   --cible: 44px;
-  --rayon: 12px;
-  --police-texte: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-  --police-titre: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --ombre: 0 2px 6px rgba(20, 15, 5, 0.12), 0 12px 32px rgba(20, 15, 5, 0.18);
+
+  /* Propres au lecteur */
+  --annonce: #14161a;         /* message bref, au milieu de la page */
+  --sur-annonce: #ffffff;
+  --contour-encre: transparent; /* cerne une encre noire sur une palette sombre */
+  --fond-lecture: #ffffff;    /* le papier du thème de lecture */
+  --encre-lecture: #1c1f24;   /* ce qui est écrit dessus */
+  --accent-lecture: #21507b;
+  --ombre-lecture: 0 0 0 1px rgba(18, 22, 28, 0.07), 0 6px 22px -6px rgba(18, 22, 28, 0.22);
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #1c1e21;
+    --surface-2: #282b2f;
+    --encre: #f3f4f5;
+    --encre-2: #a9aeb5;
+    --ligne: #2a2d31;
+    --ligne-forte: #454a51;
+    --trait-champ: #6d737b;
+    --accent: #98c2ed;
+    --accent-fond: #98c2ed;
+    --accent-fond-survol: #b3d3f3;
+    --accent-doux: #323c46;
+    --sur-accent: #0f1113;
+    --focus: #98c2ed;
+    --danger: #f2a7a0;
+    --danger-doux: #3a2220;
+    --attention: #e6bd6a;
+    --attention-doux: #35290f;
+    --voile: rgba(0, 0, 0, 0.6);
+    --ombre-2: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -6px rgba(0, 0, 0, 0.6);
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868d96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    --annonce: #282b2f;
+    --sur-annonce: #f3f4f5;
+    --contour-encre: rgba(255, 255, 255, 0.34);
+  }
+}
+
+/* Page sombre choisie dans le lecteur : des barres sombres aussi, même le jour. Dans une salle noire, ouvrir le menu
+   ne doit pas éblouir. (Mêmes valeurs que ci-dessus.) */
+body[data-theme="anthracite"],
+body[data-theme="noir"] {
+  color-scheme: dark;
+  --surface: #1c1e21;
+  --surface-2: #282b2f;
+  --encre: #f3f4f5;
+  --encre-2: #a9aeb5;
+  --ligne: #2a2d31;
+  --ligne-forte: #454a51;
+  --trait-champ: #6d737b;
+  --accent: #98c2ed;
+  --accent-fond: #98c2ed;
+  --accent-fond-survol: #b3d3f3;
+  --accent-doux: #323c46;
+  --sur-accent: #0f1113;
+  --focus: #98c2ed;
+  --danger: #f2a7a0;
+  --danger-doux: #3a2220;
+  --attention: #e6bd6a;
+  --attention-doux: #35290f;
+  --voile: rgba(0, 0, 0, 0.6);
+  --ombre-2: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -6px rgba(0, 0, 0, 0.6);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868d96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --annonce: #282b2f;
+  --sur-annonce: #f3f4f5;
+  --contour-encre: rgba(255, 255, 255, 0.34);
+  --encre-lecture: #e2e2e2;
+  --accent-lecture: #98c2ed;
+  --ombre-lecture: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 6px 22px -6px rgba(0, 0, 0, 0.6);
 }
 
 * {
@@ -40,12 +132,19 @@ body {
 
 body.lecteur {
   font-family: var(--police-texte);
+  font-weight: 450;
   color: var(--encre);
-  background: #ffffff;
+  background: var(--fond-lecture);
+  -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   /* Jamais de zoom de la page web, même en pinçant le menu ou la palette, ni par deux touchers rapprochés
      (« + » du menu) : les listes défilent, c'est tout. C'est la partition qui s'agrandit. */
   touch-action: pan-x pan-y;
+}
+
+/* Palette ouverte : sa bande d'écran et le bouton du menu forment une seule barre d'outils. */
+body.lecteur[data-outil]:not([data-outil=""]) {
+  background: var(--surface);
 }
 
 .icone {
@@ -53,7 +152,7 @@ body.lecteur {
   vertical-align: middle;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -64,7 +163,8 @@ body.lecteur {
   position: fixed;
   inset: var(--reserve-palette-haut, 0px) 0 var(--reserve-palette-bas, 0px) 0;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--fond-lecture);
+  box-shadow: 0 0 0 1px var(--ligne); /* le filet entre la page et la palette ; hors de l'écran sinon */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -109,9 +209,10 @@ body.lecteur {
   gap: 0.5rem;
   padding: 1.5rem;
   text-align: center;
-  color: #1d1b17;
-  background: #f7f3ea;
-  border: 1px dashed #b9ae98;
+  color: var(--encre-lecture);
+  background: var(--fond-lecture);
+  border: 1px dashed rgba(128, 132, 138, 0.7);
+  border-radius: 6px;
 }
 
 .page-echec p {
@@ -121,14 +222,7 @@ body.lecteur {
 }
 
 .page-echec-titre {
-  font-weight: 700;
-}
-
-body[data-theme="anthracite"] .page-echec,
-body[data-theme="noir"] .page-echec {
-  color: #e2e2e2;
-  background: #26231f;
-  border-color: #5a5348;
+  font-weight: 620;
 }
 
 .calque {
@@ -174,37 +268,38 @@ body[data-outil="texte"] .scene {
   gap: 0.6rem;
   padding: 2rem;
   text-align: center;
-  color: #1d1b17;
-}
-
-body[data-theme="anthracite"] .special,
-body[data-theme="noir"] .special {
-  color: #e2e2e2;
+  color: var(--encre-lecture);
 }
 
 .special-repere {
   margin: 0;
   font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
   opacity: 0.7;
 }
 
 .special-titre {
   margin: 0;
-  font-family: var(--police-titre);
-  font-size: clamp(2rem, 6vw, 4rem);
+  /* Le mot le plus long du titre (--mot lettres, compté par lecteur.mjs) tient toujours sur une ligne. */
+  font-size: min(clamp(2rem, 6vw, 4rem), calc((100vw - 4rem) / (var(--mot, 11) * 0.66)));
+  font-weight: 660;
   line-height: 1.15;
+  letter-spacing: -0.025em;
+  word-spacing: 0.05em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .special-motif {
   margin: 0;
   font-size: clamp(1.3rem, 3.5vw, 2.2rem);
-  font-weight: 600;
+  font-weight: 560;
+  letter-spacing: -0.012em;
 }
 
 .special-note {
   margin: 0;
   font-size: 1.2rem;
-  font-style: italic;
   max-width: 40rem;
 }
 
@@ -215,11 +310,12 @@ body[data-theme="noir"] .special {
   gap: 0.5rem;
   min-height: var(--cible);
   margin-top: 0.8rem;
-  padding: 0.5rem 1.1rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  padding: 0.5rem 1.1rem 0.5rem 0.9rem;
+  border: 1px solid rgba(128, 132, 138, 0.55); /* visible sur les six papiers */
+  border-radius: var(--rayon-petit);
   font: inherit;
-  font-size: 1.1rem;
+  font-size: 1.0625rem;
+  font-weight: 560;
   color: inherit;
   background: none;
   text-decoration: none;
@@ -241,9 +337,11 @@ body[data-avis] .barre-aide {
   padding: 2px 8px;
   max-width: calc(100vw - 80px);
   border-radius: 6px;
-  font-size: 0.8rem;
-  color: rgba(30, 30, 30, 0.75);
-  background: rgba(255, 255, 255, 0.55);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--encre-lecture);
+  background: color-mix(in srgb, var(--fond-lecture) 62%, transparent);
   pointer-events: none;
   white-space: nowrap;
   overflow: hidden;
@@ -254,13 +352,8 @@ body[data-avis] .barre-aide {
 
 .repere.visible {
   opacity: 1;
+  background: var(--fond-lecture); /* le nom entier, quelques secondes : le titre imprimé dessous ne s'y mêle pas */
   transition: none;
-}
-
-body[data-theme="anthracite"] .repere,
-body[data-theme="noir"] .repere {
-  color: rgba(230, 230, 230, 0.8);
-  background: rgba(0, 0, 0, 0.45);
 }
 
 .repere:empty {
@@ -277,31 +370,49 @@ body[data-theme="noir"] .repere {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
-  gap: 0.2rem 0.8rem;
+  gap: 0.3rem 0.75rem;
+  width: max-content; /* centré à partir du milieu, il se croirait deux fois plus à l'étroit */
   max-width: calc(100vw - 24px);
-  padding: 0.45rem 1rem;
-  border-radius: 999px;
-  font-size: 1.05rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--rayon);
+  font-size: 1.0625rem;
   font-weight: 600;
-  color: #ffffff;
-  background: rgba(31, 58, 95, 0.9);
-  box-shadow: var(--ombre);
+  text-align: center;
+  color: var(--encre);
+  background: var(--surface);
+  box-shadow: var(--ombre-lecture);
   pointer-events: none;
+}
+
+@media (min-width: 701px) {
+  .ensuite:has(.ensuite-enchainer:not([hidden])) {
+    padding-right: 0.5rem;
+  }
+}
+
+/* Téléphone : l'un sous l'autre, et pas plus large que son texte. */
+@media (max-width: 700px) {
+  .ensuite {
+    flex-direction: column;
+    align-items: center;
+  }
 }
 
 /* « → enchaîner » en gros (§12.6) : il faut le voir d'un coup d'œil. */
 .ensuite-enchainer {
-  padding: 0 0.6rem;
+  padding: 0.05em 0.5em 0.1em;
   font-size: 1.35em;
+  font-weight: 640;
   line-height: 1.3;
-  border-radius: 999px;
-  background: #ffd400;
-  color: #1d1b17;
+  letter-spacing: -0.015em;
+  border-radius: 8px;
+  background: var(--accent-fond);
+  color: var(--sur-accent);
 }
 
 .ensuite-note {
-  font-weight: 400;
-  font-style: italic;
+  font-weight: 450;
+  color: var(--encre-2);
 }
 
 .ensuite-note:empty {
@@ -315,15 +426,15 @@ body[data-theme="noir"] .repere {
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--hauteur-palette-bas, 0px));
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  min-height: var(--cible);
-  padding: 0 1rem 0 0.6rem;
+  gap: 0.35rem;
+  min-height: 48px;
+  padding: 0 1.1rem 0 0.7rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--rayon);
   font: 600 1rem var(--police-texte);
-  color: var(--sur-accent);
-  background: var(--accent-fond);
-  box-shadow: var(--ombre);
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: var(--ombre-lecture);
   cursor: pointer;
 }
 
@@ -344,13 +455,14 @@ body[data-theme="noir"] .repere {
   right: 0;
   top: 13px;
   height: 2px;
-  background: rgba(31, 58, 95, 0.35);
+  background: var(--accent-lecture);
+  opacity: 0.35;
 }
 
 .coupure.active span,
 .coupure:hover span {
-  background: rgba(31, 58, 95, 0.9);
   height: 3px;
+  opacity: 0.9;
 }
 
 /* Page agrandie : la ligne reste, mais un doigt posé dessus déplace la page. */
@@ -372,8 +484,8 @@ body.agrandie .coupure {
   display: block;
   width: 100%;
   height: 100%;
-  border: 3px solid rgba(31, 58, 95, 0.25);
-  border-top-color: rgba(31, 58, 95, 0.9);
+  border: 2.5px solid rgba(128, 132, 138, 0.35);
+  border-top-color: var(--accent-lecture);
   border-radius: 50%;
   animation: tourne 0.9s linear infinite;
 }
@@ -390,7 +502,7 @@ body.agrandie .coupure {
   }
 }
 
-/* Bouton du menu, discret en haut à droite. */
+/* Bouton du menu, discret en haut à droite : on voit la musique au travers. */
 .bouton-menu {
   position: fixed;
   right: max(6px, env(safe-area-inset-right));
@@ -401,21 +513,21 @@ body.agrandie .coupure {
   height: var(--cible);
   border: 0;
   border-radius: 50%;
-  color: rgba(30, 30, 30, 0.7);
-  background: rgba(255, 255, 255, 0.45);
+  color: color-mix(in srgb, var(--encre-lecture) 76%, var(--fond-lecture));
+  background: color-mix(in srgb, var(--fond-lecture) 50%, transparent);
   cursor: pointer;
-}
-
-body[data-theme="anthracite"] .bouton-menu,
-body[data-theme="noir"] .bouton-menu {
-  color: rgba(230, 230, 230, 0.8);
-  background: rgba(0, 0, 0, 0.35);
 }
 
 .bouton-menu:hover,
 .bouton-menu[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--fond-lecture) 90%, transparent);
+  color: var(--accent-lecture);
+}
+
+/* Palette en haut : il est dans la barre d'outils, plus sur la page. */
+body:has(.palette[data-position="haut"]:not([hidden])) .bouton-menu {
+  color: var(--encre);
+  background: none;
 }
 
 /* « 150 % · Page entière », à gauche du bouton du menu, dans la bande du menu : elle ne prend rien aux
@@ -431,31 +543,24 @@ body[data-theme="noir"] .bouton-menu {
   height: var(--cible);
   padding: 0;
   border: 0;
-  font: 500 0.85rem var(--police-texte);
-  color: var(--accent);
+  font: 500 0.875rem var(--police-texte);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-lecture);
   background: none;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .pastille-zoom > span {
-  padding: 0.35rem 0.75rem;
-  border: 1px solid var(--ligne-forte);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
-  text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid rgba(128, 132, 138, 0.45);
+  border-radius: var(--rayon-petit);
+  background: color-mix(in srgb, var(--fond-lecture) 66%, transparent);
+  text-shadow: 0 0 3px var(--fond-lecture), 0 0 3px var(--fond-lecture);
 }
 
-body[data-theme="anthracite"] .pastille-zoom,
-body[data-theme="noir"] .pastille-zoom {
-  color: rgba(230, 230, 230, 0.95);
-}
-
-body[data-theme="anthracite"] .pastille-zoom > span,
-body[data-theme="noir"] .pastille-zoom > span {
-  border-color: rgba(230, 230, 230, 0.4);
-  background: rgba(0, 0, 0, 0.5);
-  text-shadow: 0 0 3px #000000, 0 0 3px #000000;
+.pastille-zoom strong {
+  font-weight: 620;
 }
 
 /* Le titre du morceau s'arrête avant la pastille. */
@@ -464,50 +569,82 @@ body.agrandie .repere {
 }
 
 .valeur-zoom {
-  min-width: 3.4rem;
+  min-width: 3rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-/* Menu */
+/* Le menu : une barre blanche (ou sombre) et un filet. Sur la première ligne, sortir ; puis les pages et ce qu'on
+   ouvre ; puis l'affichage. Une seule touche de couleur : « Annoter ». */
 .barre {
   position: fixed;
   z-index: 5; /* au-dessus de la palette des outils quand on ouvre le menu en annotant */
   left: 0;
   right: 0;
   top: 0;
-  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+  max-height: 100vh;
+  max-height: 100dvh; /* téléphone couché : le menu défile au lieu de sortir de l'écran */
+  overflow-y: auto;
+  padding: max(6px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
   color: var(--encre);
-  background: rgba(255, 253, 248, 0.97);
-  border-bottom: 1px solid var(--ligne);
-  box-shadow: var(--ombre);
+  background: var(--surface);
+  box-shadow: var(--ombre-lecture);
 }
 
-.barre-ligne {
+.barre-ligne,
+.barre-groupe {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.barre-ligne + .barre-ligne {
-  margin-top: 8px;
+.barre-tete {
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0 -10px; /* les dessins, et non leurs cibles de 44 px, s'alignent sur les bords */
+}
+
+.barre-tete + .barre-reglages {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ligne);
 }
 
 .barre-titre {
   flex: 1;
-  min-width: 8rem;
-  font-family: var(--police-titre);
-  font-size: 1.15rem;
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 640;
+  letter-spacing: -0.014em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Une rangée de liens vers le reste, « Annoter » au bout ; une rangée de réglages de la page. */
+.barre-groupe {
+  flex: 1 0 100%;
+}
+
+.barre-ensemble {
+  display: inline-flex; /* passent à la ligne à deux, jamais l'un sans l'autre */
+}
+
+.barre-ensemble .bouton-barre {
+  padding: 0 0.5rem; /* iPad couché (1080 pixels) : tous les réglages tiennent sur une rangée */
+}
+
+.barre-annoter {
+  margin-left: auto;
+}
+
 .barre-aide {
-  margin: 8px 0 0;
-  font-size: 0.85rem;
-  color: #6a6255;
+  margin: 10px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-wrap: balance;
+  color: var(--encre-2);
 }
 
 .barre-conseil {
@@ -516,94 +653,272 @@ body.agrandie .repere {
 
 .barre-conseil a {
   color: inherit;
-  font-weight: 700;
+  font-weight: 620;
 }
 
+/* Sans cadre : le mot suffit. Un cadre pour ce qui va ensemble (.lies, .champ-choix), le plein pour une seule action. */
 .bouton-barre,
 .outil {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   min-height: var(--cible);
-  padding: 0 0.9rem;
-  border: 1px solid var(--ligne-forte);
-  border-radius: 10px;
-  font: 500 0.95rem var(--police-texte);
+  padding: 0 0.65rem;
+  border: 0;
+  border-radius: var(--rayon-petit);
+  font: 560 0.9375rem var(--police-texte);
   color: var(--encre);
-  background: var(--surface);
+  background: none;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .bouton-barre.icone-seule {
+  flex: none;
   padding: 0;
   width: var(--cible);
   justify-content: center;
 }
 
+.bouton-barre.cadre {
+  border: 1px solid var(--ligne);
+  background: var(--surface);
+}
+
 .bouton-barre.principal,
 .outil.principal {
-  border-color: var(--accent-fond);
+  padding: 0 1rem;
+  font-weight: 600;
   color: var(--sur-accent);
   background: var(--accent-fond);
 }
 
+/* Une souris seulement : au doigt, le survol resterait collé au dernier bouton touché. */
+@media (hover: hover) {
+  .bouton-barre:not(:disabled):hover,
+  .outil:not(:disabled, [aria-pressed="true"], [aria-expanded="true"]):hover {
+    background: var(--surface-2);
+  }
+
+  .bouton-barre.cadre:not(:disabled):hover {
+    border-color: var(--ligne-forte);
+    background: var(--surface);
+  }
+
+  .bouton-barre.principal:not(:disabled):hover,
+  .outil.principal:not(:disabled):hover {
+    background: var(--accent-fond-survol);
+  }
+}
+
 .bouton-barre:disabled,
 .outil:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* Des boutons qui vont ensemble : un seul cadre, qui ne prend rien à leurs 44 px. */
+.lies,
+.formulaire-lien .groupe {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border-radius: var(--rayon-petit);
+}
+
+.lies::after,
+.formulaire-lien .groupe::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--ligne);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.lies > .bouton-barre {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+
+.lies > .bouton-barre + .bouton-barre {
+  position: relative;
+}
+
+.lies > .bouton-barre + .bouton-barre::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25%;
+  height: 50%;
+  border-left: 1px solid var(--ligne);
+}
+
+/* Une liste, son nom dans le même cadre. Elle en occupe toute la surface : toucher le nom l'ouvre aussi. */
+.champ-choix {
+  display: inline-grid;
+  align-items: center;
+}
+
+.champ-choix > * {
+  grid-area: 1 / 1;
+}
+
+.champ-choix > span {
+  z-index: 1;
+  justify-self: start;
+  padding-left: 0.85rem;
+  font-size: 0.9375rem;
+  color: var(--encre-2);
+  pointer-events: none;
+}
+
+.champ-choix select {
+  width: 100%;
+  min-width: 0;
+  padding-left: 5.45rem;
+}
+
+.champ-choix.court select {
+  padding-left: 4.35rem;
 }
 
 .choix {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.95rem;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
 }
 
-.choix select {
+select {
   min-height: var(--cible);
-  padding: 0 0.6rem;
-  border: 1px solid var(--ligne-forte);
-  border-radius: 10px;
-  font: inherit;
+  padding: 0 1.75rem 0 0.8rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-petit);
+  font: 560 0.9375rem var(--police-texte);
+  text-overflow: ellipsis;
   color: var(--encre);
-  background: var(--surface);
+  background: var(--surface) var(--chevron) right 0.5rem center / 1.1rem no-repeat;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
+/* Posé sur la page : l'anneau se voit sur son papier, quelle que soit l'heure. */
+:is(.bouton-menu, .pastille-zoom, .bouton-special):focus-visible {
+  outline-color: var(--accent-lecture);
+}
+
+/* iPad debout et téléphone : le nom d'une liste passe au-dessus de son choix, tous les réglages tiennent sur une rangée. */
+@media (max-width: 900px) {
+  .champ-choix > span {
+    align-self: start;
+    padding-top: 0.4rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .champ-choix select,
+  .champ-choix.court select {
+    min-height: 3.25rem;
+    padding: 1.2rem 1.75rem 0 0.8rem;
+  }
+
+  .barre-reglages .champ-choix {
+    flex: 0 1 10rem;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Téléphone debout : quatre rangées, la partition reste visible dessous. */
+  .barre-groupe,
+  .barre-ensemble {
+    display: contents;
+  }
+
+  .mot-fin {
+    display: none;
+  }
+
+  /* Les flèches suffisent : « Page suivante » reste dit par le lecteur d'écran. */
+  .lies > .bouton-barre > .mot-page {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Ni sommaire ni autres parties : les pages prennent toute la rangée, avec leurs mots. */
+  .lies:has(+ [hidden] + [hidden]) {
+    flex: 1 0 100%;
+  }
+
+  .lies:has(+ [hidden] + [hidden]) .mot-page {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .barre-reglages .bouton-barre:not(.icone-seule) {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 0.5rem;
+  }
+
+  .lies-zoom {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  .lies-zoom > .bouton-barre {
+    flex: none;
+  }
+
+  .barre-reglages .champ-choix {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .barre-reglages .barre-annoter {
+    order: 1;
+    flex: 1 0 100%;
+    margin: 0;
+  }
+}
+
 /* Palette des outils d'annotation. Première rangée : les outils, annuler et rétablir ; deuxième : les
-   réglages de l'outil choisi. « Terminer » et les pages se rangent dans celle qui a de la place. */
+   réglages de l'outil choisi. « Terminer » et les pages se rangent dans celle qui a de la place.
+   Ni carte ni ombre : c'est la bande que la scène lui laisse, et un filet la sépare de la page. */
 .palette {
   position: fixed;
   touch-action: none; /* un doigt posé ici peut pincer la partition avec un autre */
-  left: 6px;
-  right: 6px;
-  max-width: 1100px;
-  margin: 0 auto;
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
   bottom: max(6px, env(safe-area-inset-bottom));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  padding: 6px 8px;
-  border: 1px solid var(--ligne);
-  border-radius: 14px;
   color: var(--encre);
-  background: rgba(255, 253, 248, 0.97);
-  box-shadow: var(--ombre);
+  background: var(--surface);
 }
 
 /* En portrait, la palette se met en bas : le haut de la page (titre, premières portées) reste libre.
-   « Palette en haut » ou « Palette en bas », dans ses options, la déplace, et ce choix est retenu (§8.4).
+   « Barre en haut » ou « Barre en bas », dans ses options, la déplace, et ce choix est retenu (§8.4).
    En haut, elle laisse sa place au bouton du menu. */
 .palette[data-position="haut"] {
   right: calc(max(6px, env(safe-area-inset-right)) + var(--cible) + 6px);
-  top: max(6px, env(safe-area-inset-top));
+  top: max(4px, env(safe-area-inset-top)); /* à la hauteur du bouton du menu */
   bottom: auto;
 }
 
@@ -613,10 +928,10 @@ body.agrandie .repere {
 .palette-pages,
 .palette-options,
 .reglages,
-.groupe {
+.reglages > .groupe {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .palette .outil {
@@ -633,11 +948,26 @@ body.agrandie .repere {
 
 /* Les sept outils, annuler et rétablir tiennent sur une rangée, même là où la police du système est large. */
 .palette .outils .outil {
-  padding: 0 0.45rem;
+  padding: 0 0.5rem;
 }
 
 .palette-commandes {
   margin-left: auto;
+}
+
+.palette .outil.principal {
+  padding: 0 0.95rem;
+}
+
+#bouton-terminer {
+  margin-left: 4px;
+}
+
+/* Un lien à remplir : « Créer le lien » est la seule action pleine. */
+.palette:has(.formulaire-lien) #bouton-terminer {
+  color: var(--encre);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ligne);
 }
 
 .groupe:has(.couleur) {
@@ -677,20 +1007,28 @@ body.agrandie .repere {
 }
 
 .titre-panneau {
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  font-weight: 620;
 }
 
 .aide-outil {
   flex: 1 1 12rem;
   margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.25;
-  color: #6a6255;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  color: var(--encre-2);
 }
 
 /* Combien, et comment les déplacer : deux lignes dans la hauteur d'un bouton. */
 .selection {
   line-height: 1.2;
+}
+
+/* Un texte commence sous le nom des outils, et non sous leur zone tactile. */
+.selection,
+.formulaire-lien,
+.reglages > .aide-outil:first-child {
+  padding-left: 0.5rem;
 }
 
 .formulaire-lien {
@@ -705,12 +1043,23 @@ body.agrandie .repere {
   flex: 1 1 11rem;
   min-width: 0;
   min-height: var(--cible);
-  padding: 0 0.7rem;
-  border: 1px solid var(--ligne-forte);
-  border-radius: 10px;
-  font: 1rem var(--police-texte);
+  padding: 0 0.8rem;
+  border: 1px solid var(--trait-champ);
+  border-radius: var(--rayon-petit);
+  font: 450 1rem var(--police-texte);
   color: var(--encre);
   background: var(--surface);
+}
+
+.formulaire-lien input::placeholder {
+  color: var(--encre-2);
+  opacity: 1;
+}
+
+.formulaire-lien input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 /* Couché (ou sur un ordinateur) : les outils et les commandes tiennent sur la première rangée. */
@@ -740,6 +1089,18 @@ body.agrandie .repere {
   .symboles {
     order: 0;
     flex: 1 0 600px;
+  }
+
+  /* Ordinateur : les réglages commencent toujours une rangée, même s'ils tenaient à côté des outils. */
+  .palette::after {
+    content: "";
+    order: -1;
+    flex: 0 0 100%;
+  }
+
+  .reglages,
+  .symboles {
+    margin-top: -6px; /* cette rangée vide ne coûte pas un écart de plus */
   }
 }
 
@@ -783,12 +1144,57 @@ body.agrandie .repere {
     flex-wrap: nowrap;
   }
 
+  .formulaire-lien input {
+    flex-basis: 100%;
+  }
+
+  .formulaire-lien .groupe .outil {
+    padding: 0 0.5rem;
+  }
+
+  /* Le texte se plie avant les trois boutons ; s'ils ne tiennent quand même pas, ils vont dessous. */
+  .formulaire-lien .choix {
+    flex-wrap: wrap;
+  }
+
+  .formulaire-lien .choix > span:first-child {
+    flex: 1 1 4.5rem;
+  }
+
   .symboles {
     grid-template-columns: none;
     grid-template-rows: repeat(2, var(--cible));
     grid-auto-flow: column;
     overflow-x: auto;
     touch-action: pan-x;
+  }
+}
+
+/* Petit téléphone : rien ne passe à la ligne pour quelques pixels. */
+@media (max-width: 350px) {
+  .barre-reglages .bouton-barre:not(.icone-seule) {
+    gap: 0.3rem;
+    padding: 0 0.15rem;
+  }
+
+  .lies ~ #bouton-sommaire > svg,
+  .lies ~ #bouton-parties > svg {
+    display: none;
+  }
+
+  .palette {
+    left: max(4px, env(safe-area-inset-left));
+    right: max(4px, env(safe-area-inset-right));
+  }
+
+  .palette-gestes,
+  .palette-commandes,
+  .palette-pages {
+    gap: 0;
+  }
+
+  .palette #bouton-terminer {
+    padding: 0 0.5rem;
   }
 }
 
@@ -800,33 +1206,46 @@ body.agrandie .repere {
   transform: rotate(180deg);
 }
 
+/* Même graisse, choisi ou non : les voisins ne bougent pas d'un outil à l'autre. */
 .outil[aria-pressed="true"],
 .outil[aria-expanded="true"] {
-  border-color: var(--accent-fond);
-  background: #e3e9f1;
+  background: var(--accent-doux);
   color: var(--accent);
-  font-weight: 700;
 }
 
-.palette .groupe .outil[aria-pressed="true"],
-.palette .symboles .outil[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px var(--accent-fond);
+/* Un dessin n'a pas de mot à teinter : un trait fin en plus. */
+.palette .icone-seule[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
+/* L'encre telle qu'elle s'écrit, un anneau autour de celle qui est choisie. */
 .couleur {
+  position: relative;
   flex: none;
   width: var(--cible);
   height: var(--cible);
-  border: 3px solid transparent;
+  border: 0;
   border-radius: 50%;
-  background: var(--couleur);
-  background-clip: content-box;
-  padding: 6px;
+  padding: 0;
+  background: none;
   cursor: pointer;
 }
 
-.couleur[aria-pressed="true"] {
-  border-color: var(--accent);
+.couleur::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--couleur);
+  box-shadow: 0 0 0 1px var(--contour-encre);
+}
+
+.couleur[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
 }
 
 .exemple-trait {
@@ -843,15 +1262,18 @@ body.agrandie .repere {
 .case {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.55rem;
   min-height: var(--cible);
-  padding: 0 0.3rem;
-  font-size: 0.9rem;
+  padding: 0 0.3rem 0 0.5rem;
+  font-size: 0.9375rem;
+  cursor: pointer;
 }
 
 .case input {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent-fond);
 }
 
 /* Saisie d'une annotation texte */
@@ -862,10 +1284,11 @@ body.agrandie .repere {
   margin: 0;
   padding: 0;
   border: 0;
-  outline: 1px dashed rgba(31, 58, 95, 0.8);
+  outline: 1px dashed #21507b;
   outline-offset: 2px;
   font-family: "Partitions Noto Sans", var(--police-texte);
-  background: rgba(255, 255, 255, 0.85);
+  color-scheme: light; /* fond clair et encre choisie, sur tous les papiers */
+  background: rgba(255, 255, 255, 0.88);
   resize: none;
   overflow: hidden;
   white-space: pre;
@@ -883,26 +1306,29 @@ body.agrandie .repere {
   align-items: center;
   gap: 0.6rem;
   max-width: min(32rem, calc(100vw - 20px));
-  padding: 0.5rem 0.9rem;
-  border-radius: 10px;
-  font-size: 0.95rem;
-  color: #1d1b17;
-  background: rgba(227, 233, 241, 0.97);
-  box-shadow: var(--ombre);
+  padding: 0.55rem 0.9rem;
+  border-radius: var(--rayon-petit);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--encre);
+  background: var(--surface);
+  box-shadow: var(--ombre-lecture);
 }
 
 .etat-envoi[data-niveau="attention"] {
   color: var(--attention);
-  background: rgba(247, 235, 210, 0.97);
+  background: var(--attention-doux);
 }
 
 .etat-envoi[data-niveau="erreur"] {
   color: var(--danger);
-  background: rgba(247, 229, 225, 0.98);
+  background: var(--danger-doux);
 }
 
 .etat-envoi a {
-  font-weight: 700;
+  font-weight: 620;
+  white-space: nowrap;
   color: inherit;
 }
 
@@ -911,18 +1337,22 @@ body.agrandie .repere {
   left: 50%;
   top: 40%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 40px);
-  padding: 0.7rem 1.2rem;
-  border-radius: 12px;
-  font-size: 1.05rem;
-  color: #ffffff;
-  background: rgba(29, 27, 23, 0.86);
-  box-shadow: var(--ombre);
+  width: max-content;
+  max-width: min(36rem, calc(100vw - 40px));
+  padding: 0.7rem 1.15rem;
+  border-radius: var(--rayon);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--sur-annonce);
+  background: var(--annonce);
+  box-shadow: var(--ombre-lecture);
   pointer-events: none;
   text-align: center;
+  text-wrap: balance;
 }
 
-/* Le fond suit le thème (lecteur.mjs). Une partition déjà là s'ouvre sans que ce texte ait le temps de clignoter. */
+/* Une partition déjà là s'ouvre sans que ce texte ait le temps de clignoter. */
 .chargement {
   position: fixed;
   inset: 0;
@@ -930,15 +1360,10 @@ body.agrandie .repere {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #1d1b17;
-  background: #fffdf8;
-  font-size: 1.2rem;
+  color: var(--encre-lecture);
+  background: var(--fond-lecture);
+  font-size: 1.125rem;
   animation: chargement-tardif 0s linear 0.4s both;
-}
-
-body[data-theme="anthracite"] .chargement,
-body[data-theme="noir"] .chargement {
-  color: #e2e2e2;
 }
 
 .chargement p {
@@ -958,12 +1383,13 @@ body[data-theme="noir"] .chargement {
   padding: 0;
   border: 0;
   border-radius: var(--rayon);
-  background: #ffffff;
-  box-shadow: var(--ombre);
+  color: var(--encre);
+  background: var(--surface);
+  box-shadow: var(--ombre-2);
 }
 
 .sommaire::backdrop {
-  background: rgba(29, 24, 16, 0.45);
+  background: var(--voile, rgba(20, 22, 26, 0.42)); /* avant Safari 17.4, un voile ne connaît pas les variables */
 }
 
 /* « Fermer » en haut, boutons de réponse en bas : ils restent à l'écran, la liste défile entre les deux. */
@@ -971,21 +1397,25 @@ body[data-theme="noir"] .chargement {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #ffffff;
+  background: var(--surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px 6px 18px;
+  gap: 1rem;
+  padding: 10px 10px 4px 22px;
 }
 
 .sommaire-entete h2 {
   margin: 0;
-  font-family: var(--police-titre);
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
 }
 
 .sommaire-liste {
   margin: 0;
-  padding: 0 12px 14px;
+  padding: 0 10px 12px;
   list-style: none;
 }
 
@@ -993,33 +1423,55 @@ body[data-theme="noir"] .chargement {
   display: block;
   width: 100%;
   min-height: var(--cible);
-  padding: 0.5rem 0.7rem;
+  padding: 0.6rem 12px;
   border: 0;
-  border-radius: 8px;
-  font: inherit;
+  border-radius: var(--rayon-petit);
+  font: 560 1rem/1.35 var(--police-texte);
   text-align: left;
   color: var(--encre);
   background: none;
   cursor: pointer;
 }
 
-.sommaire-liste button:hover,
 .sommaire-liste button[aria-current="true"] {
-  background: #e3e9f1;
+  background: var(--surface-2);
+}
+
+@media (hover: hover) {
+  .sommaire-liste button:hover {
+    background: var(--surface-2);
+  }
+}
+
+/* Sommaire : le numéro dans sa colonne, le morceau, puis la partie à l'encre secondaire. */
+#sommaire-liste button {
+  display: flex;
+}
+
+.sommaire-numero {
+  flex: none;
+  min-width: 3.4rem;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  color: var(--encre-2);
+}
+
+.sommaire-complement {
+  font-weight: 450;
+  color: var(--encre-2);
 }
 
 /* Menu « Autres parties » : deux groupes (pour vos pupitres, les autres). */
 .parties-oeuvre {
-  margin: 0 18px 4px;
-  color: var(--discret, #5f5a52);
+  margin: -4px 22px 0;
+  color: var(--encre-2);
 }
 
 .parties-liste h3 {
-  margin: 0.8rem 0.7rem 0.2rem;
-  font-size: 0.95rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--discret, #5f5a52);
+  margin: 1.1rem 12px 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--encre-2);
 }
 
 .parties-liste ul {
@@ -1030,19 +1482,26 @@ body[data-theme="noir"] .chargement {
 
 .parties-liste button[aria-current="true"]::after {
   content: " · affichée";
-  color: var(--discret, #5f5a52);
+  font-weight: 450;
+  color: var(--encre-2);
 }
 
 .parties-aide {
-  margin: 0 18px 16px;
-  font-size: 0.9rem;
-  color: var(--discret, #5f5a52);
+  margin: 0;
+  padding: 12px 22px 18px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--encre-2);
+}
+
+.confirmation .sommaire-entete {
+  padding: 18px 22px 6px;
 }
 
 .confirmation-texte {
   margin: 0;
-  padding: 4px 18px 8px;
-  line-height: 1.45;
+  padding: 4px 22px 14px;
+  line-height: 1.5;
 }
 
 .confirmation-actions {
@@ -1051,9 +1510,10 @@ body[data-theme="noir"] .chargement {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 14px 14px;
-  background: #ffffff;
+  gap: 10px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--ligne);
+  background: var(--surface);
 }
 
 .sans-javascript {

@@ -1,0 +1,63 @@
+{# Le corps des deux accueils, comme dans l'appli : la date et la recherche, la prochaine setlist, les derniers morceaux, mes formations, les setlists d'après. Rien à montrer : pas de groupe. #}
+<div class="accueil">
+  <div class="colonne">
+    {% with setlist=prochaines_setlists.0 %}{% if setlist %}
+    <section class="carte a-la-une" aria-labelledby="titre-une"{% if setlist.formation %} style="{% couleurs_formation setlist.formation.couleur %}"{% endif %}>
+      <p class="quand">{{ setlist.quand }}</p>
+      <h2 id="titre-une"><a href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a></h2>
+      <p class="ou">{{ setlist.formation.nom }}{% if setlist.formation and setlist.lieu %} · {% endif %}{{ setlist.lieu }}{% include "web/setlists/_proprietaire.html" %}</p>
+      {% if setlist.pages %}
+      <ol class="bande-pages" aria-label="Les premiers morceaux">
+        {% for page in setlist.pages %}
+        <li>{% if page.oeuvre %}<a class="miniature{% if not page.page %} sans-page{% endif %}" href="{% if page.partie %}{% url 'lecteur:partie' page.partie.uuid %}{% else %}{% url 'web:oeuvre' page.oeuvre.uuid %}{% endif %}">{% else %}<div class="miniature sans-page">{% endif %}
+          <span class="page">{% if page.page %}<img src="{% vignette_titre page.page %}" alt="" loading="lazy" width="560" height="728">{% else %}<span class="sans-vignette">{% if page.tacet %}Tacet{% else %}{% icone "partition" 28 %}{% endif %}</span>{% endif %}</span>
+          <span class="legende-titre"><span class="rang">{{ page.numero }}</span> {{ page.titre }}</span>
+        {% if page.oeuvre %}</a>{% else %}</div>{% endif %}</li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+      {% if setlist.se_lit or setlist.manques %}<div class="jouer">
+        {% if setlist.se_lit %}<a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "jouer" 18 %}Jouer la setlist</a>{% endif %}
+        {% if setlist.manques %}<a class="badge attention" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.manques }} partie{{ setlist.manques|pluralize }} manquante{{ setlist.manques|pluralize }}</a>{% endif %}
+      </div>{% endif %}
+    </section>
+    {% endif %}{% endwith %}
+
+    {% if derniers_ajouts %}
+    <section aria-labelledby="titre-ajouts">
+      <div class="carte-entete"><h2 id="titre-ajouts">Derniers ajouts</h2><a href="{% url 'web:bibliotheque' %}?tri=recent" aria-label="Tous les morceaux">Tous</a></div>
+      <ul class="grille-miniatures une-rangee">
+        {% for resultat in derniers_ajouts %}
+        <li><a class="miniature{% if not resultat.vignette %} sans-page{% endif %}" href="{% url 'web:oeuvre' resultat.oeuvre.uuid %}">
+          <span class="page">{% if resultat.vignette %}<img src="{% vignette_titre resultat.vignette %}" alt="" loading="lazy" width="560" height="728">{% else %}<span class="sans-vignette">{% icone "partition" 28 %}</span>{% endif %}</span>
+          {% with titre=resultat.titre %}<span class="legende-titre"><span class="article">{{ titre.0 }}</span>{{ titre.1 }}</span>{% endwith %}
+          {% if resultat.oeuvre.compositeur %}<span class="legende-meta">{{ resultat.oeuvre.compositeur }}</span>{% endif %}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="colonne">
+    {% if formations %}
+    <section aria-labelledby="titre-formations">
+      <div class="carte-entete"><h2 id="titre-formations">Mes formations</h2><a href="{% url 'web:ensembles' %}" aria-label="Toutes les formations">Toutes</a></div>
+      <ul class="mes-formations">
+        {% for ensemble in formations %}
+        <li><a class="carte lien carte-formation" href="{% url 'web:ensemble' ensemble.uuid %}">
+          {% sigle ensemble %}
+          <span class="principal"><span class="titre">{{ ensemble.nom }}</span>
+            {% if ensemble.mes_pupitres or not mode_jeu %}<span class="meta">{{ ensemble.nb_en_cours }} morceau{{ ensemble.nb_en_cours|pluralize:"x" }}</span>{% else %}<span class="meta lien-invitation">Choisir mon instrument</span>{% endif %}</span></a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if prochaines_setlists|length > 1 %}
+    <section aria-labelledby="titre-setlists">
+      <div class="carte-entete"><h2 id="titre-setlists">Setlists à venir</h2><a href="{% url 'web:setlists' %}" aria-label="Toutes les setlists">Toutes</a></div>
+      {% include "web/setlists/_liste.html" with liste=prochaines_setlists|slice:"1:" %}
+    </section>
+    {% endif %}
+  </div>
+</div>

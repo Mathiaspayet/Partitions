@@ -66,7 +66,7 @@ class RemplacementCacheTests(ImportsDEssai, TestCase):
             **JSON,
         )
         self.assertEqual(reponse.status_code, 422)
-        self.assertIn("n'appartient pas à l'œuvre choisie", reponse.json()["message"])
+        self.assertIn("n'appartient pas au morceau choisi", reponse.json()["message"])
         autre.refresh_from_db()
         self.assertIsNone(autre.remplacee_par)
 

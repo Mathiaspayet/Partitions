@@ -8,9 +8,12 @@ affiche le début du suivant, avec **votre** partie.
 
 1. Cliquez sur **Setlists**, puis sur **Nouvelle setlist**.
 2. Donnez un titre, la formation, la date, l'heure et le lieu, puis cliquez sur **Créer la setlist**.
-3. Dans **Ajouter**, cherchez chaque morceau et cliquez sur **Ajouter l'œuvre**.
+3. Sous la liste, écrivez le début d'un titre, choisissez le morceau, puis cliquez sur **Ajouter**.
 4. Ajoutez aussi une **Pause** (« Entracte ») ou un **Texte** (« Présentation des musiciens ») :
    la tablette les montre en grand, sur une page à part.
+
+Depuis une formation : « ⋮ » à côté d'un morceau, puis **Setlist** (aussi sur sa fiche). Touchez la setlist, ou
+**Nouvelle setlist** : il se met à la fin. **Annuler** le retire.
 
 ## Ranger les morceaux
 
@@ -33,9 +36,9 @@ pauses, les notes et l'ordre. L'ancienne ne change pas.
 
 ## Vérifier avant le concert
 
-La page de la setlist montre, pour vous et ceux qui partagent avec vous, la partie trouvée pour chaque
-morceau et ce qui manque. « Pas dans vos groupes » : l'administrateur ne vous a pas ouvert le groupe qui joue
-ce morceau ; demandez-lui. Elle donne la durée totale et la durée cumulée, et l'état de chaque tablette : « prête »
+La page de la setlist montre votre partie pour chaque morceau et ce qui manque, à vous et à ceux qui
+partagent avec vous. « Pas dans vos groupes » : l'administrateur ne vous a pas ouvert le groupe qui joue
+ce morceau ; demandez-lui. Elle donne aussi la durée totale et l'état de chaque tablette : « prête »
 ou « 2 fichiers manquants ».
 
 Pendant les 7 jours qui précèdent la date, le tableau de bord vous prévient s'il manque une partie.
@@ -61,7 +64,12 @@ Ouvrez la setlist avant de partir, en Wi-Fi : une ligne dit « Prête hors ligne
 Le bouton **Tout télécharger maintenant** récupère ce qui manque. Une setlist de concert datée du jour
 vous propose d'entrer en [mode scène](scene.md).
 
-En répétition, vous pouvez aussi modifier la setlist sur la tablette, même sans réseau. Si vous la
+En répétition, vous pouvez aussi modifier la setlist sur la tablette, même sans réseau. Touchez une ligne : ce que vous
+ajoutez se place juste après. Sur un téléphone, **Enchaîner** et **Note** apparaissent alors sous elle. Si vous la
 modifiez tous les deux le même soir, rien n'est perdu : une des deux versions devient une setlist
 « (version de <tablette>) ». Si l'autre version venait du site, la copie porte le nom de la personne :
 par exemple « (version de Sacha, site web) » ; si elle venait de Claude, « (version de Claude) ».
+
+Une setlist appartient à la personne qui l'a créée. Si vous changez celle de quelqu'un d'autre sans être administrateur,
+la sienne ne bouge pas : à la synchronisation, vos changements deviennent une copie à votre nom, « (version de
+<tablette>) ».

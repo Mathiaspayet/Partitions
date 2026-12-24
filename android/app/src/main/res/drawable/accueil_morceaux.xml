@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notes de musique : « Morceaux » (navigation de l'appli). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M9.3 17.3V7.1c0-.8.55-1.48 1.32-1.66l6.9-1.6c1.07-.25 2.08.56 2.08 1.65v9.8 M9.3 10l10.3-2.4 M4.1,17.4a2.6,2.3 0 1,0 5.2,0a2.6,2.3 0 1,0 -5.2,0z M14.4,15.4a2.6,2.3 0 1,0 5.2,0a2.6,2.3 0 1,0 -5.2,0z" />
+</vector>

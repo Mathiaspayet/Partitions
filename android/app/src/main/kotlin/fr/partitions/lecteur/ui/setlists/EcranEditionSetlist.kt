@@ -1,6 +1,7 @@
 package fr.partitions.lecteur.ui.setlists
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
@@ -41,15 +43,18 @@ import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.Chargement
+import fr.partitions.lecteur.ui.composants.ChoixSegments
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.composants.Option
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.jourPresent
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
-import fr.partitions.lecteur.ui.theme.LocalNuancier
-import fr.partitions.lecteur.ui.theme.ecranBas
 import fr.partitions.lecteur.ui.theme.ecranEtroit
+import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.modeles.DonneesSetlist
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -117,11 +122,12 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
         brouillonTexte = encoder(d)
     }
 
-    // Chargement initial : la setlist à modifier, ou une nouvelle (ma formation principale proposée).
+    // Chargement initial : la setlist à modifier, ou une nouvelle (la formation d'où l'on vient, sinon ma principale).
     LaunchedEffect(route) {
         if (origineTexte != null || introuvable) return@LaunchedEffect
         val depart = if (route.setlist == null) {
-            DonneesSetlist(type = "concert", ensemble = source.formations().first().firstOrNull { it.mienne }?.formation?.uuid)
+            val vide = DonneesSetlist(type = "concert", ensemble = route.ensemble ?: source.formations().first().firstOrNull { it.mienne }?.formation?.uuid)
+            if (route.oeuvre == null) vide else EditionSetlist.ajouterOeuvre(vide, route.oeuvre)
         } else {
             conteneur.bibliotheque.setlist(route.setlist).first()?.donnees
         }
@@ -134,7 +140,7 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
         }
     }
 
-    val aujourdHui = remember(source) { source.aujourdHui() }
+    val aujourdHui = jourPresent()
     val dateLue = saisies?.let { EditionSetlist.lireDate(it.date, aujourdHui) }
     val heureLue = saisies?.let { EditionSetlist.lireHeure(it.heure) }
     val modifiee = brouillon != null && (nouvelle || brouillon != origine)
@@ -183,7 +189,7 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
                 BoutonPrincipal(
                     stringResource(R.string.setlists_enregistrer),
                     { enregistrer() },
-                    Modifier.padding(end = 8.dp).testTag("enregistrer"),
+                    Modifier.padding(end = margeCartes - 8.dp).testTag("enregistrer"),
                     actif = valide && modifiee && !enCours,
                 )
             }
@@ -342,7 +348,6 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
                                     avecRecues = recues.isNotEmpty(),
                                     surPanneau = { panneau = it; dernierAjout = null },
                                 )
-                                HorizontalDivider(color = LocalNuancier.current.ligne)
                                 ListeElementsEdition(affiches, selection, actions, Modifier.weight(1f))
                             }
                         }
@@ -351,17 +356,14 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
                             if (large) {
                                 Row(Modifier.weight(1f).fillMaxWidth()) {
                                     formulaire(Modifier.weight(0.4f).fillMaxHeight())
-                                    VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
                                     morceaux(Modifier.weight(0.6f).fillMaxHeight())
                                 }
                             } else {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    val infos = stringResource(R.string.setlists_onglet_informations)
-                                    val liste = pluralStringResource(R.plurals.setlists_onglet_morceaux, brouillon.elements.size, brouillon.elements.size)
-                                    if (onglet == 0) BoutonPrincipal(infos, {}, Modifier.testTag("onglet-infos")) else BoutonSecondaire(infos, { onglet = 0 }, Modifier.testTag("onglet-infos"))
-                                    if (onglet == 1) BoutonPrincipal(liste, {}, Modifier.testTag("onglet-morceaux")) else BoutonSecondaire(liste, { onglet = 1 }, Modifier.testTag("onglet-morceaux"))
-                                }
-                                HorizontalDivider(color = LocalNuancier.current.ligne)
+                                val onglets = listOf(
+                                    Option(0, stringResource(R.string.setlists_onglet_informations), tag = "onglet-infos"),
+                                    Option(1, pluralStringResource(R.plurals.setlists_onglet_morceaux, brouillon.elements.size, brouillon.elements.size), tag = "onglet-morceaux"),
+                                )
+                                ChoixSegments(onglets, onglet, Modifier.widthIn(max = 480.dp).padding(horizontal = margeCartes, vertical = 4.dp)) { onglet = it }
                                 if (onglet == 0) formulaire(Modifier.weight(1f)) else morceaux(Modifier.weight(1f))
                             }
                         }
@@ -397,7 +399,7 @@ private fun MessagesEdition(problemes: List<ProblemeSetlist>, date: Saisie<Strin
         if (erreur != null) add(stringResource(R.string.setlists_erreur_enregistrement, erreur))
     }
     if (messages.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (m in messages) BandeauInfo(m, ton = TonBandeau.ATTENTION, modifier = Modifier.testTag("message-edition"))
     }
 }
@@ -406,36 +408,45 @@ private fun MessagesEdition(problemes: List<ProblemeSetlist>, date: Saisie<Strin
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BarreAjouts(nbElements: Int, selection: String?, avecRecues: Boolean, surPanneau: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Téléphone : « Ajouter : » une fois, puis des boutons courts (la liste garde la place) ; le nom
-        // complet reste donné au lecteur d'écran.
-        val courts = ecranEtroit || ecranBas
+    // Où ça ira, puis des boutons courts ; le lecteur d'écran donne leur nom complet.
+    @Composable
+    fun Phrase(modifier: Modifier = Modifier) = Text(
+        when {
+            selection != null -> stringResource(R.string.setlists_insertion_apres, selection)
+            nbElements > 0 -> stringResource(R.string.setlists_insertion_fin)
+            else -> stringResource(R.string.setlists_ajouter_suivi)
+        },
+        modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+
+    @Composable
+    fun Boutons() {
+        @Composable
+        fun Ajout(texte: Int, court: Int, panneau: String, repere: String) {
+            val complet = stringResource(texte)
+            BoutonSecondaire(stringResource(court), { surPanneau(panneau) }, Modifier.testTag(repere).semantics { contentDescription = complet }, serre = ecranEtroit)
+        }
+        Ajout(R.string.setlists_ajouter_morceau, R.string.setlists_court_morceau, Panneaux.MORCEAU, "ajouter-morceau")
+        if (avecRecues) Ajout(R.string.setlists_ajouter_recue, R.string.setlists_court_recue, Panneaux.RECUE, "ajouter-recue")
+        Ajout(R.string.setlists_ajouter_pause, R.string.setlists_court_pause, Panneaux.NOUVELLE_PAUSE, "ajouter-pause")
+        Ajout(R.string.setlists_ajouter_texte, R.string.setlists_court_texte, Panneaux.NOUVEAU_TEXTE, "ajouter-texte")
+    }
+    if (ecranEtroit && !estEink) {
+        // Une seule ligne de boutons : si le texte agrandi n'y tient pas, elle glisse de côté.
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Phrase(Modifier.padding(horizontal = margeCartes))
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = margeCartes), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Boutons() }
+        }
+    } else {
         FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (courts) Text(stringResource(R.string.setlists_ajouter_suivi), style = MaterialTheme.typography.titleSmall)
-            @Composable
-            fun Ajout(texte: Int, court: Int, panneau: String, repere: String) {
-                val complet = stringResource(texte)
-                BoutonSecondaire(
-                    if (courts) stringResource(court) else complet,
-                    { surPanneau(panneau) },
-                    Modifier.testTag(repere).then(if (courts) Modifier.semantics { contentDescription = complet } else Modifier),
-                )
-            }
-            Ajout(R.string.setlists_ajouter_morceau, R.string.setlists_court_morceau, Panneaux.MORCEAU, "ajouter-morceau")
-            if (avecRecues) Ajout(R.string.setlists_ajouter_recue, R.string.setlists_court_recue, Panneaux.RECUE, "ajouter-recue")
-            Ajout(R.string.setlists_ajouter_pause, R.string.setlists_court_pause, Panneaux.NOUVELLE_PAUSE, "ajouter-pause")
-            Ajout(R.string.setlists_ajouter_texte, R.string.setlists_court_texte, Panneaux.NOUVEAU_TEXTE, "ajouter-texte")
+            Phrase()
+            Boutons()
         }
-        // Écran couché : la liste garde la hauteur de cette phrase (sauf si un point d'insertion est choisi).
-        if (!ecranBas || selection != null) Text(
-            if (selection != null) stringResource(R.string.setlists_insertion_apres, selection) else if (nbElements > 0) stringResource(R.string.setlists_insertion_fin) else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

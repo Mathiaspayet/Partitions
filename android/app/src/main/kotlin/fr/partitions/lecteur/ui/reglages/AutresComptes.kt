@@ -22,26 +22,11 @@ fun nombreAutresComptes(): Int? {
     return remember(conteneur) { conteneur.bibliotheque.nombreAutresComptes() }.collectAsState(initial = null).value
 }
 
-/** Les textes des réglages qui parlent « de l'autre compte », ou « des autres comptes » s'il y en a plusieurs. */
+/** Les réglages qui parlent « de l'autre compte », ou « des autres comptes » s'il y en a plusieurs. */
 object TextesAutresComptes {
-    private fun plusieurs(autres: Int?) = (autres ?: 1) > 1
+    private fun de(autres: Int?) = if ((autres ?: 1) > 1) "des autres comptes" else "de l'autre compte"
 
-    fun voir(autres: Int?) = if (plusieurs(autres)) "Voir les annotations des autres comptes" else "Voir les annotations de l'autre compte"
+    fun voir(autres: Int?) = "Annotations ${de(autres)}"
 
-    fun garder(autres: Int?) = if (plusieurs(autres)) "Garder aussi les parties des autres comptes" else "Garder aussi les parties de l'autre compte"
-
-    fun garderDetail(autres: Int?) =
-        "Utile quand la tablette est partagée : les parties ${if (plusieurs(autres)) "de ceux qui partagent avec vous" else "de l'autre musicien"} sont copiées aussi."
-
-    fun resumeAnnotations(autres: Int?) = when {
-        autres == 0 -> ""
-        plusieurs(autres) -> " · annotations des autres comptes visibles"
-        else -> " · annotations de l'autre compte visibles"
-    }
-
-    fun resumePerimetre(autres: Int?) = when {
-        autres == 0 -> ""
-        plusieurs(autres) -> ", avec celles des autres comptes"
-        else -> ", avec celles de l'autre compte"
-    }
+    fun garder(autres: Int?) = "Parties ${de(autres)}"
 }

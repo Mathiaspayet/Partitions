@@ -1,36 +1,41 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}Historique{% endblock %}
+{% block tete_page %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}">{% endblock %}
+{% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li>{% if mode_jeu %}<a href="{% url 'web:mon_compte' %}">Mon compte</a>{% else %}<a href="{% url 'web:reglages' %}">Réglages</a>{% endif %}</li>
   <li><span aria-current="page">Historique</span></li>
 </ol></nav>
-<div class="entete-page"><div>
-  <h1>Historique</h1>
-  <p class="sous-titre">{% if est_administrateur %}Chaque changement, qui l'a fait, quand et depuis où.{% else %}Ce que vous avez changé, quand et depuis où.{% endif %}</p>
-</div></div>
-<form method="get" class="carte filtres">
+<div class="entete-page"><h1>Historique</h1></div>
+<form method="get" class="filtres-champs filtres-historique">
+  <div class="chercher">
   <div class="recherche">{% icone "recherche" %}<label class="visuellement-cache" for="historique-q">Chercher</label>
     <input id="historique-q" type="search" name="q" value="{{ filtres.q }}" placeholder="Un titre, un mot…"></div>
-  <div class="filtres-champs">
-    <label class="filtre"><span>Depuis</span><select name="via"><option value="">Partout</option>{% for valeur, libelle in vias %}<option value="{{ valeur }}"{% if filtres.via == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
-    {% if comptes %}<label class="filtre"><span>Qui</span><select name="compte"><option value="">Tout le monde</option>{% for c in comptes %}<option value="{{ c.pk }}"{% if filtres.compte == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.profil.nom_affiche|default:c.get_username }}</option>{% endfor %}</select></label>{% endif %}
-    {% if filtres.objet %}<input type="hidden" name="objet" value="{{ filtres.objet }}">{% endif %}
-    <button type="submit" class="bouton secondaire">Filtrer</button>
-    {% if filtres.objet or filtres.q or filtres.via or filtres.compte %}<a href="{% url 'web:historique' %}">Tout afficher</a>{% endif %}
+  <button type="submit" class="bouton secondaire">Filtrer</button>
   </div>
+  <label class="filtre"><span class="visuellement-cache">Depuis</span><select name="via"><option value="">Depuis partout</option>{% for valeur, libelle in vias %}<option value="{{ valeur }}"{% if filtres.via == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+  {% if comptes %}<label class="filtre"><span class="visuellement-cache">Qui</span><select name="compte"><option value="">Tout le monde</option>{% for c in comptes %}<option value="{{ c.pk }}"{% if filtres.compte == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.profil.nom_affiche|default:c.get_username }}</option>{% endfor %}</select></label>{% endif %}
+  {% if filtres.objet %}<input type="hidden" name="objet" value="{{ filtres.objet }}">{% endif %}
+  {% if filtres.objet or filtres.q or filtres.via or filtres.compte %}<a class="bouton-lien" href="{% url 'web:historique' %}">Tout afficher</a>{% endif %}
 </form>
 {% if page.object_list %}
-<ul class="liste section">
-  {% for ligne in page.object_list %}
-  <li>
-    <div class="principal">
-      <span class="titre">{% if ligne.lien %}<a href="{{ ligne.lien }}">{{ ligne.resume }}</a>{% else %}{{ ligne.resume }}{% endif %}{% if ligne.a_la_corbeille %} <span class="discret">(à la corbeille)</span>{% endif %}</span>
-      <span class="meta">{{ ligne.quand|date:"j F Y à H:i" }} · {% if ligne.utilisateur %}{{ ligne.utilisateur.profil.nom_affiche|default:ligne.utilisateur.get_username }}{% else %}Partitions{% endif %} · {{ ligne.get_via_display }}{% if ligne.appareil %} ({{ ligne.appareil.nom }}){% endif %}</span>
-    </div>
-  </li>
+<div class="jours">
+  {% regroup page.object_list by jour as jours %}{% for jour in jours %}
+  <h2 class="titre-lot">{{ jour.grouper }}</h2>
+  <ul class="liste">
+    {% for ligne in jour.list %}
+    <li>
+      <div class="principal">
+        {% if ligne.lien %}<a class="titre" href="{{ ligne.lien }}">{{ ligne.resume }}</a>{% else %}<span class="titre">{{ ligne.resume }}</span>{% endif %}
+        <span class="meta">{{ ligne.quand|date:"H:i" }} · {% if ligne.utilisateur %}{{ ligne.utilisateur.profil.nom_affiche|default:ligne.utilisateur.get_username }}{% else %}Partitions{% endif %} · {{ ligne.get_via_display }}{% if ligne.appareil %} ({{ ligne.appareil.nom }}){% endif %}{% if ligne.a_la_corbeille %} (à la corbeille){% endif %}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
   {% endfor %}
-</ul>
+</div>
 {% if page.has_other_pages %}
 <nav class="pagination" aria-label="Pages de l'historique">
   {% if page.has_previous %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">{% icone "chevron_gauche" 18 %}<span>Plus récent</span></a>{% endif %}
@@ -39,6 +44,6 @@
 </nav>
 {% endif %}
 {% else %}
-<div class="vide section"><span class="medaillon">{% icone "historique" %}</span>{% if filtres.objet and not est_administrateur %}<h3>Aucun changement de votre part</h3><p>Vous n'avez rien changé sur ce morceau. L'administrateur voit aussi les changements des autres.</p>{% else %}<h3>Aucun changement</h3><p>{% if parametres %}Rien ne correspond à ces filtres.{% else %}Vos ajouts et vos changements s'afficheront ici.{% endif %}</p>{% endif %}</div>
+<div class="vide"><span class="medaillon">{% icone "historique" %}</span>{% if filtres.objet and not est_administrateur %}<h2>Aucun changement de votre part</h2><p>L'administrateur voit aussi ceux des autres.</p>{% else %}<h2>Aucun changement</h2>{% if parametres %}<p>Rien ne correspond à ces filtres.</p>{% endif %}{% endif %}</div>
 {% endif %}
 {% endblock %}

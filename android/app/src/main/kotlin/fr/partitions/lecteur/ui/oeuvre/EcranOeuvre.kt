@@ -1,37 +1,51 @@
 package fr.partitions.lecteur.ui.oeuvre
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.Conteneur
@@ -40,38 +54,57 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.donnees.FicheOeuvre
 import fr.partitions.lecteur.donnees.MaPartie
+import fr.partitions.lecteur.donnees.PartieBouton
 import fr.partitions.lecteur.donnees.PartieResume
-import fr.partitions.lecteur.ui.bibliotheque.BoutonArchiver
-import fr.partitions.lecteur.ui.bibliotheque.BoutonFavori
-import fr.partitions.lecteur.ui.bibliotheque.BoutonRemettreEnCours
-import fr.partitions.lecteur.ui.bibliotheque.EnTeteSection
-import fr.partitions.lecteur.ui.bibliotheque.Etiquette
+import fr.partitions.lecteur.ui.bibliotheque.BoutonMaPartie
+import fr.partitions.lecteur.ui.bibliotheque.CarreFormation
 import fr.partitions.lecteur.ui.bibliotheque.FormationAccueil
-import fr.partitions.lecteur.ui.bibliotheque.Miniature
+import fr.partitions.lecteur.ui.bibliotheque.ImageTitre
+import fr.partitions.lecteur.ui.bibliotheque.MiniatureTitre
 import fr.partitions.lecteur.ui.bibliotheque.MonPupitre
 import fr.partitions.lecteur.ui.bibliotheque.MorceauDeFormation
-import fr.partitions.lecteur.ui.bibliotheque.OPACITE_ABSENTE
 import fr.partitions.lecteur.ui.bibliotheque.SourceBibliotheque
+import fr.partitions.lecteur.ui.bibliotheque.aere
 import fr.partitions.lecteur.ui.bibliotheque.basculerFavori
 import fr.partitions.lecteur.ui.bibliotheque.changerArchive
 import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
-import fr.partitions.lecteur.ui.bibliotheque.hauteurLigne
-import fr.partitions.lecteur.ui.composants.BoutonPrincipal
-import fr.partitions.lecteur.ui.composants.BoutonSecondaire
+import fr.partitions.lecteur.ui.bibliotheque.direAbsente
+import fr.partitions.lecteur.ui.composants.BlocCarte
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.Carte
 import fr.partitions.lecteur.ui.composants.Chargement
+import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.composants.Feuille
+import fr.partitions.lecteur.ui.composants.Interrupteur
 import fr.partitions.lecteur.ui.composants.ListeInegale
+import fr.partitions.lecteur.ui.composants.LocalMargeBasse
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.RangeeInterrupteur
+import fr.partitions.lecteur.ui.composants.TitreGroupe
 import fr.partitions.lecteur.ui.composants.hauteurTexte
+import fr.partitions.lecteur.ui.composants.margeBasse
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.setlists.ChoixSetlist
+import fr.partitions.lecteur.ui.setlists.ajouterASetlist
+import fr.partitions.lecteur.ui.setlists.setlistsProposees
+import fr.partitions.lecteur.ui.theme.AccentFormation
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranBas
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.feuille
+import fr.partitions.lecteur.ui.theme.titreGroupe
+import fr.partitions.lecteur.ui.theme.titreRangee
+import fr.partitions.lecteur.ui.theme.valeurRangee
+import fr.partitions.noyau.modeles.DonneesOeuvre
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -147,7 +180,7 @@ fun EcranOeuvre(route: RouteOeuvre, navigateur: Navigateur) {
                     action = stringResource(R.string.oeuvre_retour),
                     surAction = navigateur::retour,
                 )
-                else -> ContenuFiche(fiche, route.ensemble, formations, pupitres, navigateur)
+                else -> AccentFormation(formations.firstOrNull { it.formation.uuid == route.ensemble }?.formation?.couleur) { ContenuFiche(fiche, route.ensemble, formations, pupitres, navigateur) }
             }
         }
     }
@@ -165,22 +198,21 @@ private fun ContenuFiche(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val hauteurEnTete = maxHeight * 0.6f
         // Écran bas (téléphone couché) : deux colonnes aussi, sinon la fiche ne laisserait rien à la liste.
-        val large = maxWidth >= 840.dp || (ecranBas && !ecranEtroit)
-        if (large) {
+        if (!estEink && (maxWidth >= 840.dp || (ecranBas && !ecranEtroit))) {
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(0.42f).fillMaxHeight().then(defilementVertical()).padding(bottom = 16.dp)) {
+                Column(Modifier.weight(0.42f).fillMaxHeight().then(defilementVertical()).padding(bottom = 16.dp).margeBasse()) {
                     EnTeteFiche(fiche, ensemble, formations, pupitres, navigateur)
                 }
-                VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                Column(Modifier.weight(0.58f).fillMaxHeight()) {
-                    ListeParties(fiche, groupes, ensemble, navigateur, Modifier.weight(1f))
+                LazyColumn(Modifier.weight(0.58f).fillMaxHeight().testTag("parties"), contentPadding = PaddingValues(bottom = 16.dp + LocalMargeBasse.current)) {
+                    // Le premier titre est à la hauteur de la carte de gauche.
+                    itemsIndexed(groupes) { i, g -> CarteParties(g, fiche, ensemble, navigateur, if (i == 0) Modifier.sansAir() else Modifier) }
                 }
             }
-        } else if (ecranEtroit && !estEink) {
-            // Téléphone tenu droit : la fiche et ses parties défilent ensemble.
-            Column(Modifier.fillMaxSize().then(defilementVertical()).padding(bottom = 16.dp)) {
+        } else if (!estEink) {
+            // La fiche et ses parties défilent ensemble.
+            Column(Modifier.fillMaxSize().then(defilementVertical()).padding(bottom = 16.dp).margeBasse()) {
                 EnTeteFiche(fiche, ensemble, formations, pupitres, navigateur)
-                ListeParties(fiche, groupes, ensemble, navigateur, entiere = true)
+                for (groupe in groupes) CarteParties(groupe, fiche, ensemble, navigateur)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -188,13 +220,27 @@ private fun ContenuFiche(
                 Column(Modifier.heightIn(max = hauteurEnTete).then(defilementVertical())) {
                     EnTeteFiche(fiche, ensemble, formations, pupitres, navigateur)
                 }
-                ListeParties(fiche, groupes, ensemble, navigateur, Modifier.weight(1f))
+                PagesParties(fiche, groupes, ensemble, navigateur, Modifier.weight(1f))
             }
         }
     }
 }
 
-/** Les informations de l'œuvre, le favori et la carte « Ma partie ». */
+/** « Arr. Daniel Dubois · marche · en Fa · 3 min 05 » : ce que l'on sait du morceau, d'un trait. */
+@Composable
+private fun infos(d: DonneesOeuvre): String = listOfNotNull(
+    d.arrangeur.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_arrangement, it) },
+    d.parolier.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_paroles, it) },
+    d.genre.takeIf { it.isNotBlank() },
+    d.tonalite.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_tonalite, it) },
+    d.tempo.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_tempo, it) },
+    d.dureeSecondes?.takeIf { it > 0 }?.let { stringResource(R.string.oeuvre_duree, it / 60, it % 60) },
+    d.annee?.toString(),
+    d.editeur.takeIf { it.isNotBlank() },
+    d.reference.takeIf { it.isNotBlank() },
+).joinToString(" · ")
+
+/** Ce que l'on sait du morceau, ma partie et mes choix, puis les formations qui le jouent. */
 @Composable
 private fun EnTeteFiche(
     fiche: FicheOeuvre,
@@ -203,44 +249,12 @@ private fun EnTeteFiche(
     pupitres: List<MonPupitre>,
     navigateur: Navigateur,
 ) {
-    val conteneur = LocalConteneur.current
-    val portee = rememberCoroutineScope()
-    val actions = remember(conteneur) { ActionsOeuvre(conteneur) }
-    val o = fiche.resume
-    val d = fiche.donnees
-    val noms = formations.associate { it.formation.uuid to it.formation.nom }
-    val infos = listOfNotNull(
-        d.arrangeur.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_arrangement, it) },
-        d.parolier.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_paroles, it) },
-        listOfNotNull(
-            d.genre.takeIf { it.isNotBlank() },
-            d.tonalite.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_tonalite, it) },
-            d.tempo.takeIf { it.isNotBlank() }?.let { stringResource(R.string.oeuvre_tempo, it) },
-            d.dureeSecondes?.takeIf { it > 0 }?.let { stringResource(R.string.oeuvre_duree, it / 60, it % 60) },
-            d.annee?.toString(),
-        ).takeIf { it.isNotEmpty() }?.joinToString(" · "),
-        listOfNotNull(d.editeur.takeIf { it.isNotBlank() }, d.reference.takeIf { it.isNotBlank() }).takeIf { it.isNotEmpty() }?.joinToString(" · "),
-    )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (ligne in infos) {
-            Text(ligne, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("favori")) {
-            BoutonFavori(o.favori, { basculerFavori(conteneur, portee, o.uuid, !o.favori) })
-            Text(
-                stringResource(if (o.favori) R.string.oeuvre_dans_favoris else R.string.oeuvre_pas_favori),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.clickable { basculerFavori(conteneur, portee, o.uuid, !o.favori) },
-            )
-        }
+    val connu = infos(fiche.donnees)
+    if (connu.isNotEmpty()) {
+        Text(aere(connu), style = valeurRangee, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = margeCartes + 4.dp, end = margeCartes + 4.dp, bottom = 10.dp))
     }
-    CarteMaPartie(fiche, ensemble, noms[ensemble], pupitres, navigateur) { action ->
-        when (action) {
-            ActionCarte.TACET -> ecrire(conteneur, portee, "Le choix « je ne joue pas ce morceau »") { actions.tacet(o.uuid, ensemble) }
-            ActionCarte.JE_JOUE -> ecrire(conteneur, portee, "Le choix « je joue ce morceau »") { actions.annulerTacet(o.uuid, ensemble) }
-        }
-    }
-    Repertoires(fiche, formations.filter { it.formation.uuid in o.formations }.sortedBy { it.formation.uuid != ensemble })
+    CarteMaPartie(fiche, ensemble, formations.firstOrNull { it.formation.uuid == ensemble }?.formation?.nom, pupitres, navigateur)
+    Repertoires(fiche, formations.filter { it.formation.uuid in fiche.resume.formations }.sortedBy { it.formation.uuid != ensemble })
 }
 
 /** Les formations qui l'ont au répertoire ; pour chacune, en cours ou archivé pour moi, et le bouton pour changer. */
@@ -250,246 +264,243 @@ private fun Repertoires(fiche: FicheOeuvre, formations: List<FormationAccueil>) 
     val conteneur = LocalConteneur.current
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val o = fiche.resume
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp)) {
-        Text(
-            stringResource(R.string.oeuvre_repertoire).uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        for (f in formations) {
-            val uuid = f.formation.uuid
-            val archive = uuid in o.archiveeDans
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("repertoire:$uuid"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(f.formation.nom, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        stringResource(if (archive) R.string.oeuvre_archive_pour_moi else R.string.oeuvre_en_cours),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (!enScene) {
-                    val changer = { changerArchive(conteneur, MorceauDeFormation(o.uuid, o.titre, uuid, f.formation.nom), !archive) }
-                    if (archive) {
-                        BoutonRemettreEnCours(changer, Modifier.testTag("remettre:$uuid"))
-                    } else {
-                        BoutonArchiver(o.titre, changer, Modifier.testTag("archiver:$uuid"))
-                    }
-                }
+    TitreGroupe(stringResource(R.string.oeuvre_repertoire))
+    BoxWithConstraints(Modifier.padding(horizontal = margeCartes)) {
+        // Peu de place (téléphone couché, texte agrandi) : elle va au nom, jamais coupé au milieu d'un mot.
+        val echelle = LocalDensity.current.fontScale
+        val sigle = maxWidth >= 240.dp * echelle
+        val enToutesLettres = maxWidth >= 320.dp * echelle
+        Carte {
+            for (f in formations) {
+                val uuid = f.formation.uuid
+                val archive = uuid in o.archiveeDans
+                Rangee(
+                    f.formation.nom, Modifier.testTag("repertoire:$uuid"), valeur = stringResource(if (archive) R.string.oeuvre_archive_pour_moi else R.string.oeuvre_en_cours),
+                    debut = if (sigle) ({ CarreFormation(f.formation, SIGLE) }) else null, largeurDebut = SIGLE,
+                    fin = if (enScene) null else {
+                        { BoutonArchive(archive, o.titre, enToutesLettres, uuid) { changerArchive(conteneur, MorceauDeFormation(o.uuid, o.titre, uuid, f.formation.nom), !archive) } }
+                    },
+                )
             }
         }
     }
 }
 
-private enum class ActionCarte { TACET, JE_JOUE }
+/** « Archiver » ou « Remettre » pour cette formation ; sans la place de l'écrire, son dessin (le même que dans la feuille d'un morceau). */
+@Composable
+private fun BoutonArchive(archive: Boolean, titre: String, enToutesLettres: Boolean, ensemble: String, surClic: () -> Unit) {
+    val description = if (archive) stringResource(R.string.bibliotheque_remettre) else stringResource(R.string.bibliotheque_archiver_titre, titre)
+    val modifier = Modifier.testTag((if (archive) "remettre:" else "archiver:") + ensemble)
+    if (enToutesLettres) {
+        BoutonTexte(stringResource(if (archive) R.string.oeuvre_remettre else R.string.bibliotheque_archiver), surClic, modifier.semantics { contentDescription = description })
+    } else {
+        IconButton(surClic, modifier) {
+            Icon(painterResource(if (archive) R.drawable.bibliotheque_remettre else R.drawable.bibliotheque_archiver), contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+private val SIGLE = 40.dp
 
 /**
- * La carte « Ma partie » : la lire si elle est sur la tablette ; sinon dire pourquoi (pas encore
- * copiée, tacet, aucune partie pour mon pupitre) et ce que la personne peut faire.
+ * Ma partie : sa page et le bouton qui l'ouvre (le même que dans la feuille du morceau) ; sinon, ce qui manque. Puis mes deux
+ * choix pour ce morceau, favori et ne pas le jouer, et l'ajouter à une setlist.
  */
 @Composable
-private fun CarteMaPartie(
-    fiche: FicheOeuvre,
-    ensemble: String?,
-    nomFormation: String?,
-    pupitres: List<MonPupitre>,
-    navigateur: Navigateur,
-    surAction: (ActionCarte) -> Unit,
-) {
-    val n = LocalNuancier.current
+private fun CarteMaPartie(fiche: FicheOeuvre, ensemble: String?, nomFormation: String?, pupitres: List<MonPupitre>, navigateur: Navigateur) {
+    val conteneur = LocalConteneur.current
+    val portee = rememberCoroutineScope()
+    val actions = remember(conteneur) { ActionsOeuvre(conteneur) }
+    val enScene by conteneur.etatScene.modeScene.collectAsState()
     val o = fiche.resume
-    val ma = o.maPartie
-    val partie = (ma as? MaPartie.Partie)?.let { m -> fiche.parties.firstOrNull { it.uuid == m.uuid } }
-    val mesPupitres = pupitres.filter { ensemble == null || it.ensemble == ensemble }.map { it.libelle }.distinct()
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (estEink) MaterialTheme.colorScheme.surface else n.accentFond,
-        border = BorderStroke(n.bordure, if (estEink) MaterialTheme.colorScheme.onSurface else n.accentFond),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("ma-partie"),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.oeuvre_ma_partie).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            when {
-                ma is MaPartie.Partie -> {
-                    Text(partie?.libelle ?: stringResource(R.string.oeuvre_ma_partie), style = MaterialTheme.typography.titleLarge)
-                    if (o.disponible) {
-                        BoutonPrincipal(stringResource(R.string.oeuvre_lire_ma_partie), { navigateur.aller(RouteLecture(partie = ma.uuid)) })
-                    } else {
-                        Text(stringResource(R.string.oeuvre_pas_encore_copiee), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    BoutonTexte(stringResource(R.string.oeuvre_je_ne_joue_pas), { surAction(ActionCarte.TACET) })
+    val tacet = o.maPartie == MaPartie.Tacet
+    val ma = (o.maPartie as? MaPartie.Partie)?.uuid
+    Carte(Modifier.padding(horizontal = margeCartes).testTag("ma-partie")) {
+        if (ma != null) {
+            BlocCarte {
+                // La page est un plus : sur une liseuse et un téléphone couché, la place va aux parties.
+                val partie = fiche.parties.firstOrNull { it.uuid == ma }
+                if (o.disponible && !estEink && !ecranBas) {
+                    Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().height(150.dp).feuille()) { ImageTitre(partie?.sha256, 380.dp, Modifier.matchParentSize()) }
                 }
-                ma == MaPartie.Tacet -> {
-                    Text(stringResource(R.string.oeuvre_tacet_titre), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.oeuvre_tacet_message), style = MaterialTheme.typography.bodyMedium)
-                    BoutonSecondaire(stringResource(R.string.oeuvre_je_joue), { surAction(ActionCarte.JE_JOUE) })
-                }
-                else -> {
-                    Text(
-                        if (mesPupitres.isEmpty()) {
-                            stringResource(R.string.oeuvre_aucune_partie)
-                        } else {
-                            stringResource(R.string.oeuvre_aucune_partie_pour, mesPupitres.joinToString(", "))
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(stringResource(R.string.oeuvre_choisir_explication), style = MaterialTheme.typography.bodyMedium)
-                    BoutonTexte(stringResource(R.string.oeuvre_je_ne_joue_pas), { surAction(ActionCarte.TACET) })
+                val libelle = partie?.libelle ?: stringResource(R.string.oeuvre_ma_partie)
+                BoutonMaPartie(PartieBouton(ma, libelle, mienne = true, presente = o.disponible), Modifier.testTag("lire-ma-partie")) {
+                    if (o.disponible) navigateur.aller(RouteLecture(partie = ma)) else direAbsente(conteneur, libelle)
                 }
             }
-            Text(
-                if (nomFormation != null) stringResource(R.string.oeuvre_choix_formation, nomFormation) else stringResource(R.string.oeuvre_choix_partout),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        } else if (!tacet) {
+            val mesPupitres = pupitres.filter { ensemble == null || it.ensemble == ensemble }.map { it.libelle }.distinct()
+            Rangee(
+                if (mesPupitres.isEmpty()) stringResource(R.string.oeuvre_aucune_partie) else stringResource(R.string.oeuvre_aucune_partie_pour, mesPupitres.joinToString(", ")),
+                icone = R.drawable.ic_info, valeur = stringResource(R.string.oeuvre_choisir_explication).takeIf { fiche.parties.isNotEmpty() }, attention = true,
             )
+        }
+        Rangee(
+            stringResource(R.string.bibliotheque_favori),
+            Modifier.testTag("favori").toggleable(o.favori, role = Role.Switch) { basculerFavori(conteneur, portee, o.uuid, it) },
+            // Dorée quand il l'est, comme partout ailleurs.
+            debut = {
+                Icon(
+                    painterResource(if (o.favori) R.drawable.bibliotheque_etoile else R.drawable.bibliotheque_etoile_vide), contentDescription = null,
+                    tint = if (o.favori) LocalNuancier.current.etoile else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp),
+                )
+            },
+            fin = { Interrupteur(o.favori) },
+        )
+        if (!enScene) RangeeSetlist(o.uuid, o.titre) { navigateur.aller(RouteEditionSetlist(oeuvre = o.uuid, ensemble = ensemble)) }
+        RangeeInterrupteur(
+            stringResource(R.string.oeuvre_je_ne_joue_pas), tacet, Modifier.testTag("tacet"), icone = R.drawable.oeuvre_silence,
+            valeur = if (nomFormation != null) stringResource(R.string.oeuvre_choix_formation, nomFormation) else stringResource(R.string.oeuvre_choix_partout),
+        ) { pasJouer ->
+            if (pasJouer) {
+                ecrire(conteneur, portee, "Le choix « je ne joue pas ce morceau »") { actions.tacet(o.uuid, ensemble) }
+            } else {
+                ecrire(conteneur, portee, "Le choix « je joue ce morceau »") { actions.annulerTacet(o.uuid, ensemble) }
+            }
         }
     }
 }
 
-/** Une ligne de la liste des parties : le titre d'un groupe, ou une partie. */
+/** « Ajouter à une setlist » : la même liste que dans la feuille du morceau. Jamais en scène. */
+@Composable
+private fun RangeeSetlist(oeuvre: String, titre: String, surNouvelle: () -> Unit) {
+    val conteneur = LocalConteneur.current
+    var ouverte by rememberSaveable { mutableStateOf(false) }
+    Rangee(
+        stringResource(R.string.setlists_ajouter_a), Modifier.testTag("ajouter-a-setlist"), icone = R.drawable.bibliotheque_setlist_plus,
+        fin = {
+            // Dans la boîte du bout : sur tablette, le menu s'accroche à elle.
+            Box {
+                Icon(painterResource(R.drawable.bibliotheque_suite), contentDescription = null, tint = LocalNuancier.current.discret, modifier = Modifier.size(20.dp))
+                if (ouverte) {
+                    val setlists = setlistsProposees(oeuvre)
+                    Feuille({ ouverte = false }, Modifier.testTag("feuille-setlists")) {
+                        ChoixSetlist(setlists, surRetour = null, surNouvelle = { ouverte = false; surNouvelle() }) { s ->
+                            ouverte = false
+                            ajouterASetlist(conteneur, s, oeuvre, titre)
+                        }
+                    }
+                }
+            }
+        },
+        surClic = { ouverte = true },
+    )
+}
+
+/** « 13 parties », « Saxophones · 6 parties » ou « Autres instruments · 7 parties ». */
+@Composable
+private fun titreDe(groupe: GroupeParties): String {
+    val nombre = pluralStringResource(R.plurals.oeuvre_parties, groupe.parties.size, groupe.parties.size)
+    return when {
+        groupe.famille != null -> "${groupe.famille} · $nombre"
+        groupe.autres -> stringResource(R.string.oeuvre_autres_parties, nombre)
+        else -> nombre
+    }
+}
+
+/** Un groupe de parties, dans sa carte. */
+@Composable
+private fun CarteParties(groupe: GroupeParties, fiche: FicheOeuvre, ensemble: String?, navigateur: Navigateur, modifier: Modifier = Modifier) = Column(modifier) {
+    if (groupe.parties.isEmpty()) {
+        Carte(Modifier.padding(horizontal = margeCartes).padding(top = ENTRE_GROUPES)) {
+            Rangee(stringResource(R.string.oeuvre_aucune_partie_titre), icone = R.drawable.ic_info, valeur = stringResource(R.string.oeuvre_aucune_partie_message))
+        }
+        return@Column
+    }
+    TitreGroupe(titreDe(groupe))
+    Carte(Modifier.padding(horizontal = margeCartes)) {
+        for (p in groupe.parties) key(p.uuid) { RangeePartie(p, fiche, ensemble, navigateur) }
+    }
+}
+
+/** Sans l'air qui sépare un groupe du précédent : il n'y en a pas. */
+private fun Modifier.sansAir(): Modifier = layout { contenu, place ->
+    val p = contenu.measure(place)
+    val air = ENTRE_GROUPES.roundToPx()
+    layout(p.width, p.height - air) { p.placeRelative(0, -air) }
+}
+
+/** Une ligne des pages d'une liseuse : le titre d'un groupe, ou une partie. */
 private sealed interface LigneFiche {
     data class Titre(val groupe: GroupeParties) : LigneFiche
     data class Partie(val partie: PartieResume) : LigneFiche
 }
 
-/** « 13 parties », « Saxophones · 6 parties » ou « Autres instruments · 7 parties ». */
+/** Les parties par pages, sur liseuse : ni carte ni cadre, un trait entre deux parties. */
 @Composable
-private fun TitreGroupe(groupe: GroupeParties) {
-    val nombre = pluralStringResource(R.plurals.oeuvre_parties, groupe.parties.size, groupe.parties.size)
-    EnTeteSection(
-        when {
-            groupe.famille != null -> "${groupe.famille} · $nombre"
-            groupe.autres -> stringResource(R.string.oeuvre_autres_parties, nombre)
-            else -> nombre
-        },
-    )
+private fun PagesParties(fiche: FicheOeuvre, groupes: List<GroupeParties>, ensemble: String?, navigateur: Navigateur, modifier: Modifier) {
+    if (groupes.all { it.parties.isEmpty() }) return EcranVide(stringResource(R.string.oeuvre_aucune_partie_titre), stringResource(R.string.oeuvre_aucune_partie_message), modifier)
+    val lignes = remember(groupes) { groupes.flatMap { g -> listOf(LigneFiche.Titre(g)) + g.parties.map { LigneFiche.Partie(it) } } }
+    val hauteurTitre = ENTRE_GROUPES + hauteurTexte(titreGroupe) + 8.dp
+    ListeInegale(
+        elements = lignes,
+        titre = { it is LigneFiche.Titre },
+        hauteur = { if (it is LigneFiche.Titre) hauteurTitre else hauteurPartie },
+        modifier = modifier.testTag("parties"),
+    ) {
+        when (it) {
+            is LigneFiche.Titre -> TitreGroupe(titreDe(it.groupe))
+            is LigneFiche.Partie -> RangeePartie(it.partie, fiche, ensemble, navigateur, Modifier.padding(horizontal = max(margeCartes - 18.dp, 0.dp)).height(hauteurPartie))
+        }
+    }
 }
 
-/** La liste des parties de l'œuvre (par pages en e-ink). `entiere` : toutes les lignes, dans une fiche qui défile. */
+/** La hauteur d'une partie sur liseuse, imposée à sa ligne : les pages sont remplies d'avance. */
+private val hauteurPartie: Dp
+    @Composable get() {
+        val lignes = if (ecranEtroit) 2 else 1
+        return max(68.dp, hauteurTexte(titreRangee) * lignes + hauteurTexte(valeurRangee) * lignes + 22.dp)
+    }
+
+/**
+ * Une partie : le haut de sa page (un nuage si elle n'est pas sur l'appareil), son nom, et un rond, plein pour la mienne.
+ * Toucher la ligne l'ouvre ; toucher le rond en fait ma partie pour ce morceau.
+ */
 @Composable
-private fun ListeParties(
-    fiche: FicheOeuvre,
-    groupes: List<GroupeParties>,
-    ensemble: String?,
-    navigateur: Navigateur,
-    modifier: Modifier = Modifier,
-    entiere: Boolean = false,
-) {
+private fun RangeePartie(partie: PartieResume, fiche: FicheOeuvre, ensemble: String?, navigateur: Navigateur, modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
     val portee = rememberCoroutineScope()
     val actions = remember(conteneur) { ActionsOeuvre(conteneur) }
-    val mienne = (fiche.resume.maPartie as? MaPartie.Partie)?.uuid
-    val vide = groupes.all { it.parties.isEmpty() }
-    val ligne: @Composable (PartieResume) -> Unit = { p ->
-        LignePartie(
-            partie = p,
-            mienne = p.uuid == mienne,
-            surLire = { navigateur.aller(RouteLecture(partie = p.uuid)) },
-            surChoisir = { ecrire(conteneur, portee, "Le choix de la partie") { actions.choisir(fiche.resume.uuid, ensemble, p.uuid) } },
-        )
-    }
-    Column(modifier.fillMaxWidth()) {
-        when {
-            vide && entiere -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.oeuvre_aucune_partie_titre), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.oeuvre_aucune_partie_message), style = MaterialTheme.typography.bodyMedium)
-            }
-            vide -> EcranVide(stringResource(R.string.oeuvre_aucune_partie_titre), stringResource(R.string.oeuvre_aucune_partie_message))
-            entiere -> for (groupe in groupes) {
-                TitreGroupe(groupe)
-                for (p in groupe.parties) {
-                    key(p.uuid) {
-                        ligne(p)
-                        HorizontalDivider(color = LocalNuancier.current.ligne)
-                    }
-                }
-            }
-            else -> {
-                val lignes = remember(groupes) { groupes.flatMap { g -> listOf(LigneFiche.Titre(g)) + g.parties.map { LigneFiche.Partie(it) } } }
-                ListeInegale(
-                    elements = lignes,
-                    cle = {
-                        when (it) {
-                            is LigneFiche.Titre -> "titre:${it.groupe.autres}"
-                            is LigneFiche.Partie -> it.partie.uuid
-                        }
-                    },
-                    titre = { it is LigneFiche.Titre },
-                    hauteur = {
-                        when (it) {
-                            is LigneFiche.Titre -> 58.dp
-                            is LigneFiche.Partie -> hauteurPartie(it.partie)
-                        }
-                    },
-                    modifier = Modifier.weight(1f).testTag("parties"),
-                ) {
-                    when (it) {
-                        is LigneFiche.Titre -> TitreGroupe(it.groupe)
-                        is LigneFiche.Partie -> ligne(it.partie)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** La place manque en largeur ou en hauteur : les textes et le bouton d'une partie passent sur plusieurs lignes. */
-private val petitEcran: Boolean
-    @Composable get() = ecranEtroit || ecranBas
-
-/** La hauteur d'une partie sur liseuse, imposée à sa ligne : les pages sont remplies d'avance. */
-@Composable
-private fun hauteurPartie(partie: PartieResume): Dp {
-    val lignes = if (petitEcran) 2 else 1
-    // « 3 pages » tient toujours sur une ligne ; « 3 pages · pas sur la tablette », non.
-    val lignesDetail = if (partie.presente && !partie.remplacee) 1 else lignes
-    val typo = MaterialTheme.typography
-    val textes = hauteurTexte(typo.titleMedium) * lignes + hauteurTexte(typo.bodyMedium) * lignesDetail
-    val bouton = hauteurTexte(typo.labelLarge) * lignes + 24.dp
-    return max(hauteurLigne, max(textes, bouton) + 12.dp)
-}
-
-/** Une partie : miniature, libellé, pages ; grisée si pas sur la tablette ; « Toujours celle-ci ». */
-@Composable
-private fun LignePartie(partie: PartieResume, mienne: Boolean, surLire: () -> Unit, surChoisir: () -> Unit) {
-    val absente = !partie.presente
-    val petit = petitEcran
-    val detail = listOfNotNull(
-        pluralStringResource(R.plurals.oeuvre_pages, partie.nbPages, partie.nbPages).takeIf { partie.nbPages > 0 },
-        stringResource(R.string.oeuvre_pas_sur_tablette).takeIf { absente },
+    val mienne = partie.uuid == (fiche.resume.maPartie as? MaPartie.Partie)?.uuid
+    val valeur = listOfNotNull(
+        stringResource(R.string.oeuvre_ma_partie).takeIf { mienne },
         stringResource(R.string.oeuvre_ancienne_version).takeIf { partie.remplacee },
-    ).joinToString(" · ")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (estEink) hauteurPartie(partie) else hauteurLigne)
-            .clickable(enabled = !absente, onClick = surLire)
-            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-            .testTag("partie:${partie.uuid}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Miniature(partie.sha256, Modifier.alpha(if (absente) OPACITE_ABSENTE else 1f))
-        Column(Modifier.weight(1f).alpha(if (absente) OPACITE_ABSENTE else 1f)) {
-            // Sur un téléphone, le numéro du pupitre (« Trompette en Si♭ 2 ») ne doit pas disparaître.
-            Text(partie.libelle, style = MaterialTheme.typography.titleMedium, maxLines = if (!petit) 1 else if (estEink) 2 else 3, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotBlank()) {
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (petit) 2 else 1, overflow = TextOverflow.Ellipsis)
+        // Une page, le cas ordinaire, ne se dit pas.
+        pluralStringResource(R.plurals.oeuvre_pages, partie.nbPages, partie.nbPages).takeIf { partie.presente && partie.nbPages > 1 },
+        stringResource(R.string.oeuvre_pas_copiee).takeIf { !partie.presente },
+    ).joinToString(" · ").ifEmpty { null }
+    Rangee(
+        partie.libelle,
+        modifier.testTag("partie:${partie.uuid}"),
+        valeur = valeur, actif = partie.presente,
+        debut = { MiniatureTitre(partie.sha256, PAGE_PARTIE, absente = !partie.presente) }, largeurDebut = PAGE_PARTIE.width,
+        fin = if (partie.remplacee) null else {
+            {
+                RondMaPartie(mienne, partie) {
+                    ecrire(conteneur, portee, "Le choix de la partie") { actions.choisir(fiche.resume.uuid, ensemble, partie.uuid) }
+                }
             }
-        }
-        if (petit && !mienne && !partie.remplacee) {
-            // La place manque pour « Toujours celle-ci » sur une ligne : le bouton se replie sur deux,
-            // et le nom de la partie (« Trompette en Si♭ 2 ») reste lisible.
-            // `Min` : la largeur de son mot le plus long, quelle que soit la taille de texte d'Android.
-            BoutonTexte(stringResource(R.string.oeuvre_toujours_celle_ci), surChoisir, Modifier.width(IntrinsicSize.Min).testTag("choisir:${partie.uuid}"))
-        } else if (mienne) {
-            Etiquette(stringResource(R.string.oeuvre_ma_partie), ok = true, modifier = Modifier.padding(end = 8.dp))
-        } else if (!partie.remplacee) {
-            BoutonTexte(stringResource(R.string.oeuvre_toujours_celle_ci), surChoisir, Modifier.testTag("choisir:${partie.uuid}"))
+        },
+        surClic = { navigateur.aller(RouteLecture(partie = partie.uuid)) },
+    )
+}
+
+private val PAGE_PARTIE = DpSize(60.dp, 46.dp)
+
+/** « Toujours celle-ci » : plein, c'est la partie que l'appli m'ouvre pour ce morceau. */
+@Composable
+private fun RondMaPartie(mienne: Boolean, partie: PartieResume, surChoisir: () -> Unit) {
+    val rond = LocalFormes.current.puce
+    val encre = if (mienne) MaterialTheme.colorScheme.primary else LocalNuancier.current.bordFort
+    val description = stringResource(if (mienne) R.string.oeuvre_ma_partie else R.string.oeuvre_toujours_celle_ci)
+    Box(
+        Modifier.size(LocalMinimumInteractiveComponentSize.current)
+            .then(if (mienne) Modifier else Modifier.clip(rond).selectable(false, role = Role.RadioButton, onClick = surChoisir).testTag("choisir:${partie.uuid}"))
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(22.dp).border(2.dp, encre, rond), contentAlignment = Alignment.Center) {
+            if (mienne) Box(Modifier.size(11.dp).background(encre, rond))
         }
     }
 }

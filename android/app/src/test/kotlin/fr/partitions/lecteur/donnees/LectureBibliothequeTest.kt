@@ -136,13 +136,22 @@ class LectureBibliothequeTest {
         assertEquals(listOf("Clarinettes", "Saxophones", "Trompettes"), liste.familles)
         assertEquals(listOf("Saxophones"), liste.miennes)
         val bolero = liste.morceau("bolero")
-        assertEquals(listOf("Alto 1", "Soprano", "Alto 2", "Ténor 1", "Ténor 2", "Baryton"), bolero.parties.map { it.libelle })
+        assertEquals(listOf("Alto 1", "Alto 2", "Ténor 1", "Ténor 2", "Baryton", "Soprano"), bolero.parties.map { it.libelle })
         assertEquals(listOf(partieSax("bolero", "alto-1")), bolero.parties.filter { it.mienne }.map { it.uuid })
         assertEquals(13, bolero.nbParties)
         assertTrue(bolero.parties.all { it.presente })
         assertEquals("le ténor de Carmen n'est pas sur la tablette", listOf("Ténor 1"), liste.morceau("carmen").parties.filter { !it.presente }.map { it.libelle })
         assertTrue("aucun saxophone dans la Danse macabre", liste.morceau("danse-macabre").parties.isEmpty())
         assertEquals(7, liste.morceau("danse-macabre").nbParties)
+    }
+
+    @Test
+    fun `formation - un morceau que je ne joue pas garde l'ordre des autres`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        essai.conteneur.ecritures.choisirPartie(oeuvreSax("bolero"), HARMONIE_SAX, null)
+        val bolero = formation().morceau("bolero")
+        assertEquals(MaPartie.Tacet, bolero.oeuvre.maPartie)
+        assertEquals(listOf("Alto 1", "Alto 2", "Ténor 1", "Ténor 2", "Baryton", "Soprano"), bolero.parties.map { it.libelle })
     }
 
     @Test

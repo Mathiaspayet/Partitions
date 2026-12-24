@@ -4,9 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -457,18 +457,21 @@ fun EcranLecture(
         val etatNav = a?.etatLecture
         if (pret && a != null && partieLue != null && contexteNav != null && etatNav != null && panneau == null && edition == null && !annote) {
             val ligne = a.ligneCoupure
-            TourneMinuteLecteur(
-                partie = partieLue.uuid,
-                contexte = contexteNav,
-                etat = etatNav,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (a.bandeau != null) 88.dp else 0.dp),
-                // En demi-page : la part de la page au-dessus de sa coupure, calculée par le noyau.
-                fractionCoupure = ligne?.let { TourneMinute.fractionCoupure(Boite(0.0, it.min, 1.0, it.max), it.coupurePour(it.y)) } ?: 0.5,
-            )
+            val place = Modifier.align(Alignment.BottomEnd).padding(bottom = if (a.bandeau != null) 88.dp else 0.dp)
+            ApparenceDeLaPage(theme) {
+                TourneMinuteLecteur(
+                    partie = partieLue.uuid,
+                    contexte = contexteNav,
+                    etat = etatNav,
+                    modifier = place,
+                    // En demi-page : la part de la page au-dessus de sa coupure, calculée par le noyau.
+                    fractionCoupure = ligne?.let { TourneMinute.fractionCoupure(Boite(0.0, it.min, 1.0, it.max), it.coupurePour(it.y)) } ?: 0.5,
+                )
+            }
         }
 
         // Effets du mode scène (écran allumé, barres cachées, retour intercepté, sortie de scène…).
-        EffetsScene()
+        ApparenceDeLaPage(theme) { EffetsScene() }
     }
 }
 

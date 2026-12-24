@@ -202,7 +202,7 @@ def demander(oeuvre, parties, *, par, via, nommees=False):
     """
     uuids = [str(partie.uuid) for partie in parties]
     if not uuids:
-        raise DecoupeImpossible("Aucune partie de cette œuvre n'a de page double à couper.")
+        raise DecoupeImpossible("Aucune partie de ce morceau n'a de page double à couper.")
     with transaction.atomic():
         for tache in taches_de(oeuvre).filter(etat__in=[Tache.Etat.ATTENTE, Tache.Etat.EN_COURS]):
             deja = tache.parametres or {}

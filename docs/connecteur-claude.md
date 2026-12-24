@@ -29,7 +29,7 @@ Partitions doit déjà s'ouvrir à l'adresse `https://partitions.<votre domaine>
 navigateur : c'est l'**étape 7** du guide [`installation-nas.md`](installation-nas.md). Claude
 n'accepte que les adresses en HTTPS.
 
-Pour vérifier : dans Partitions, ouvrez **Réglages**, puis **Connexions de Claude**. La page affiche
+Pour vérifier : dans Partitions, ouvrez **Réglages**, puis **Claude**. La page affiche
 l'adresse exacte à donner à Claude (elle se termine par `/mcp`). Si elle dit « Partitions n'a pas
 encore d'adresse https », reprenez l'étape 7 du guide d'installation.
 
@@ -53,7 +53,7 @@ Claude reçoit un jeton valable 1 heure, qu'il renouvelle tout seul ; sans usage
 faudra se reconnecter. Votre mot de passe ne lui est jamais donné. Claude agit **au nom du compte qui
 l'a autorisé** : « ma partie » et « il me manque » sont ceux de ce compte.
 
-**Pour retirer l'accès** : dans Partitions, **Réglages**, puis **Connexions de Claude**, puis
+**Pour retirer l'accès** : dans Partitions, **Réglages**, puis **Claude**, puis
 **Retirer** sur la ligne voulue. Claude devra se reconnecter (étapes 4 à 6) pour s'en servir de
 nouveau.
 
@@ -128,7 +128,7 @@ vérification, comme ceux que vous déposez : **rien n'est rangé sans vous**.
 
 **Des pièces jointes, ou des fichiers donnés dans la conversation** : Claude demande à Partitions une
 adresse d'envoi, valable 30 minutes, et y envoie chaque fichier. Cette adresse ne sert qu'à déposer des
-fichiers dans Import. Elle apparaît dans **Réglages**, **Connexions de Claude**, **Envois ouverts** ; le bouton
+fichiers dans Import. Elle apparaît dans **Réglages**, **Claude**, **Envois ouverts** ; le bouton
 **Fermer** l'arrête tout de suite. Il faut que l'espace de travail de Claude ait le droit de joindre votre
 adresse : s'il répond que l'accès au réseau est bloqué, cherchez dans les **Paramètres** de Claude les
 domaines autorisés pour l'exécution de code (rubrique **Capacités** ; le nom peut changer) et ajoutez-y
@@ -207,10 +207,9 @@ ceux faits dans l'appli web.
   ou demandez à Claude de l'ajouter de nouveau au répertoire.
 - **Claude n'arrive pas à se connecter et parle de « trop d'enregistrements récents »** : Partitions
   limite les demandes de connexion venues d'Internet (pour qu'un robot ne remplisse pas le NAS).
-  Attendez une heure, puis reconnectez le connecteur. La page **Connexions de Claude** affiche
-  aussi, s'il y en a, les « enregistrements de Claude qui n'ont jamais servi » (connexions
-  abandonnées ou essais venus d'Internet) : le bouton **Effacer les enregistrements inutilisés** les
-  efface sans toucher aux applis autorisées.
+  Attendez une heure, puis reconnectez le connecteur. La page **Connexions de Claude** montre
+  aussi, s'il y en a, les **Connexions abandonnées** (commencées puis laissées, ou essais venus d'Internet) :
+  elles ne donnent aucun accès, et le bouton **Effacer** les retire sans toucher aux applis autorisées.
 - **Une validation reste « en cours »** : c'est le NAS (le conteneur `partitions-worker`) qui range
   les partitions. Ouvrez la page **État** de Partitions : si le worker ne répond pas, suivez la
   rubrique « En cas de souci » du guide d'installation.

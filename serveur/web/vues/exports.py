@@ -116,7 +116,7 @@ def livret(request, uuid, utilisateur):
     return _page(
         request, modele_tache="livret_setlist", cle="setlist", valeur=str(setlist.uuid), utilisateur=compte,
         contexte={
-            "objet": setlist, "titre": f"Livret de « {setlist.titre} »", "retour": reverse("web:setlist", args=[setlist.uuid]),
+            "objet": setlist, "titre": f"Livret de {nom_compte(compte)}", "retour": reverse("web:setlist", args=[setlist.uuid]),
             "nom_vue": "web:livret", "avec_annotations": True, "rubrique": "setlists", "sujet_aide": "ipad",
         },
     )
@@ -131,7 +131,7 @@ def livret_oeuvre(request, uuid, utilisateur):
     return _page(
         request, modele_tache="livret_setlist", cle="oeuvre", valeur=str(oeuvre.uuid), utilisateur=compte,
         contexte={
-            "objet": oeuvre, "titre": f"Livret de « {oeuvre.titre} »", "retour": reverse("web:oeuvre", args=[oeuvre.uuid]),
+            "objet": oeuvre, "titre": f"Livret de {nom_compte(compte)}", "retour": reverse("web:oeuvre", args=[oeuvre.uuid]),
             "nom_vue": "web:livret_oeuvre", "avec_annotations": True, "partie": None if trouvee in (None, TACET) else trouvee,
             "sans_partie": trouvee in (None, TACET), "rubrique": "bibliotheque", "sujet_aide": "ipad",
         },
@@ -145,7 +145,7 @@ def exporter_annote(request, uuid):
     return _page(
         request, modele_tache="exporter_annote", cle="partie", valeur=str(partie.uuid), utilisateur=request.user,
         contexte={
-            "objet": partie, "partie": partie, "titre": f"Export annoté de « {partie.oeuvre.titre} »",
+            "objet": partie, "partie": partie, "titre": "Export annoté",
             "retour": reverse("web:oeuvre", args=[partie.oeuvre.uuid]), "nom_vue": "web:exporter_annote",
             "avec_annotations": False, "rubrique": "bibliotheque", "sujet_aide": "ipad",
         },

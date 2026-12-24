@@ -171,6 +171,14 @@ done
 ports="$($SUDO docker inspect partitions-worker --format '{{json .HostConfig.PortBindings}}')"
 [ "$ports" = "{}" ] || [ "$ports" = "null" ] || echec "le worker est joignable depuis l'extérieur : $ports"
 ok "un seul projet « partitions », étiquette Watchtower sur les deux conteneurs, aucun port ouvert pour le worker"
+# En 4G, pdf.js seul pèse 1,9 Mo au lieu de 0,55 : les fichiers compressés de l'image doivent vraiment servir.
+for fichier in web/partitions.css web/polices/instrument-sans.woff2 lecteur/vendor/pdfjs/pdf.min.mjs; do
+  entetes="$(curl --noproxy '*' -fsS -H 'Accept-Encoding: gzip' -D - -o /dev/null "http://127.0.0.1:$PORT/static/$fichier")" \
+    || echec "fichier du site introuvable : $fichier"
+  case "$fichier" in *.woff2) continue ;; esac # déjà compressée
+  grep -qi '^content-encoding: gzip' <<<"$entetes" || echec "fichier du site servi sans compression : $fichier"
+done
+ok "feuille de style, police et pdf.js servis, compressés"
 
 # ---------------------------------------------------------------------------
 etape "Règles des dossiers : lecture seule là où il faut"

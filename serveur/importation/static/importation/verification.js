@@ -34,11 +34,13 @@
   const barre = document.querySelector("[data-barre]");
   const etatEnregistrement = document.querySelector("[data-etat-enregistrement]");
   const resumeBarre = document.querySelector("[data-resume]");
+  const nonRangeesBarre = document.querySelector("[data-non-rangees]");
   const boutonValider = document.querySelector('[data-action="valider"]');
   const dialogueAide = document.getElementById("dialogue-raccourcis");
   const dialoguePage = document.getElementById("dialogue-page");
 
   const verifiees = new Set(); // débuts des parties touchées par la personne (affichées « Vérifiée »)
+  const depliees = new Set(); // débuts des parties dont « Plus de détails » est ouvert : il le reste au rendu suivant
   const partiesOeuvres = new Map(); // uuid d'œuvre existante -> promesse de ses parties
   let courant = 0; // index de la partie mise en avant
   let pageChoisie = null; // page sélectionnée (pour C)
@@ -159,9 +161,9 @@
   }
 
   function titreOeuvre(oeuvre) {
-    if (!oeuvre) return "(œuvre inconnue)";
+    if (!oeuvre) return "(morceau inconnu)";
     if (oeuvre.existante && D.existantes[oeuvre.existante]) return D.existantes[oeuvre.existante].titre;
-    return oeuvre.titre || "Nouvelle œuvre sans titre";
+    return oeuvre.titre || "Nouveau morceau sans titre";
   }
 
   function nouvelleCleOeuvre() {
@@ -372,7 +374,7 @@
   }
 
   function programmerEnregistrement() {
-    montrerEtat("Modifications non enregistrées…", "");
+    montrerEtat("Pas encore enregistré…", "");
     window.clearTimeout(minuteurEnregistrement);
     minuteurEnregistrement = window.setTimeout(enregistrer, 700);
   }
@@ -388,7 +390,7 @@
     enregistrementEnCours = window.Partitions.requete(D.urls.enregistrer, { donnees: { proposition: propositionAEnvoyer() } });
     try {
       const reponse = await enregistrementEnCours;
-      montrerEtat("Modifications enregistrées", "succes");
+      montrerEtat("Enregistré", "succes");
       D.import.sur = Boolean(reponse && reponse.sur);
     } catch (erreur) {
       modifie = true;
@@ -422,6 +424,12 @@
   document.body.appendChild(zoneAnnonce);
   function annoncer(texte) {
     zoneAnnonce.textContent = texte;
+  }
+
+  /* Un champ sous « Plus de détails » replié ne prend pas le curseur : on ouvre d'abord. */
+  function deplier(cible) {
+    const volet = cible && cible.closest("details");
+    if (volet) volet.open = true;
   }
 
   function rendre(cleFocus) {
@@ -467,6 +475,7 @@
     window.scrollTo(0, defilement);
     if (focusAvant) {
       const cible = racine.querySelector('[data-focus="' + focusAvant + '"]');
+      deplier(cible);
       if (cible) cible.focus({ preventScroll: !cleFocus });
       if (cible && cleFocus) cible.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
@@ -491,7 +500,7 @@
         ensemble.nom,
       ]);
     });
-    return el("div", { classe: "repertoire carte" }, [
+    return el("div", { classe: "repertoire" }, [
       el("span", { classe: "etiquette", texte: "Ajouter au répertoire de" }),
       el("div", { classe: "puces" }, cases),
     ]);
@@ -577,11 +586,12 @@
           classe: "bouton-jonction",
           "data-focus": "jonction-" + apres.debut,
           title: "Supprimer la coupure entre les pages " + (avant.fin + 1) + " et " + (apres.debut + 1) + " (R)",
+          "aria-label": "Réunir : supprimer la coupure entre les pages " + (avant.fin + 1) + " et " + (apres.debut + 1),
           onclick: function () {
             reunir(index);
           },
         },
-        [el("span", { classe: "ciseaux", "aria-hidden": "true", texte: "✂" }), "Coupure entre les pages " + (avant.fin + 1) + " et " + (apres.debut + 1) + " · Réunir"]
+        [el("span", { classe: "ciseaux", "aria-hidden": "true", texte: "✂" }), "Réunir"]
       ),
     ]);
   }
@@ -595,6 +605,7 @@
       else if (infos.sans_portee) raisons.push("sans portée");
     }
     const uniques = Array.from(new Set(raisons));
+    const nom = fin > debut ? "Pages " + (debut + 1) + " à " + (fin + 1) + " ignorées" : "Page " + (debut + 1) + " ignorée";
     const vignettes = [];
     for (let page = debut; page <= fin; page += 1) vignettes.push(rendreVignette(page));
     const precedent = P.segments.some(function (segment) {
@@ -603,14 +614,14 @@
     return el("section", { classe: "pages-ignorees", "data-focus": "ignorees-" + debut, tabindex: "-1", "aria-label": "Pages ignorées" }, [
       el("div", { classe: "ignorees-entete" }, [
         el("div", {}, [
-          el("strong", { texte: fin > debut ? "Pages " + (debut + 1) + " à " + (fin + 1) + " ignorées" : "Page " + (debut + 1) + " ignorée" }),
-          el("span", { classe: "discret", texte: (uniques.length ? " (" + uniques.join(", ") + ")" : "") + (fin > debut ? " : elles ne seront pas rangées." : " : elle ne sera pas rangée.") }),
+          el("strong", { texte: nom }),
+          uniques.length ? el("span", { classe: "discret", texte: " · " + uniques.join(", ") }) : null,
         ]),
         el("div", { classe: "rangee" }, [
           precedent
-            ? el("button", { type: "button", classe: "bouton discret", onclick: function () { inclure(debut, fin, true); } }, [icone("plus", 16), "Ajouter à la partie précédente"])
+            ? el("button", { type: "button", classe: "bouton discret", onclick: function () { inclure(debut, fin, true); } }, ["Ajouter à la partie précédente"])
             : null,
-          el("button", { type: "button", classe: "bouton secondaire", onclick: function () { inclure(debut, fin, false); } }, [icone("plus", 16), "En faire une partie"]),
+          el("button", { type: "button", classe: "bouton secondaire", onclick: function () { inclure(debut, fin, false); } }, ["En faire une partie"]),
         ]),
       ]),
       el("div", { classe: "pages-segment" }, vignettes),
@@ -656,24 +667,16 @@
     if (!oeuvre) return el("div");
     const numero = P.oeuvres.indexOf(oeuvre) + 1;
     const contenu = [];
-    const entete = el("div", { classe: "oeuvre-entete" }, [
-      el("span", { classe: "etiquette-oeuvre" }, [icone("partition", 16), "Œuvre"]),
-      oeuvre.existante ? el("span", { classe: "badge succes", texte: "Déjà dans la bibliothèque" }) : el("span", { classe: "badge accent", texte: "Nouvelle œuvre" }),
-    ]);
-    contenu.push(entete);
-
     if (oeuvre.existante) {
       const existante = D.existantes[oeuvre.existante] || { titre: "Œuvre existante", compositeur: "" };
       contenu.push(
-        el("p", { classe: "rattachement" }, [
-          "Les parties seront ajoutées à ",
-          el("strong", { texte: existante.titre }),
-          existante.compositeur ? " (" + existante.compositeur + ")" : "",
-          ". Les champs vides de cette œuvre seront complétés avec ce qui a été lu.",
-        ])
-      );
-      contenu.push(
-        el("div", { classe: "rangee" }, [
+        el("div", { classe: "oeuvre-connue" }, [
+          icone("partition", 24),
+          el("div", { classe: "texte" }, [
+            el("strong", { classe: "titre", texte: existante.titre }),
+            el("span", { classe: "valeur", texte: (existante.compositeur ? existante.compositeur + " · " : "") + "Déjà dans la bibliothèque" }),
+            el("span", { classe: "valeur petite", texte: "Ses champs vides seront complétés avec ce qui a été lu" }),
+          ]),
           el("button", {
             type: "button",
             classe: "bouton discret",
@@ -687,10 +690,11 @@
               if (!oeuvre.titre) oeuvre.titre = existante.titre;
               changer({ rendre: true, focus: "oeuvre-" + oeuvre.cle + "-titre" });
             },
-          }, ["Créer plutôt une nouvelle œuvre"]),
+          }, ["Créer plutôt un nouveau morceau"]),
         ])
       );
     } else {
+      contenu.push(el("p", { classe: "etiquette-oeuvre" }, [el("span", { texte: "Nouveau morceau" })]));
       contenu.push(
         el("div", { classe: "grille-champs oeuvre-champs" }, [
           champTexte(oeuvre, "titre", "Titre", { classe: "large", focus: "oeuvre-" + oeuvre.cle + "-titre", max: 300, apres: rafraichirTitresOeuvre }),
@@ -699,7 +703,7 @@
         ])
       );
       const plus = el("details", { classe: "plus-de-details" }, [
-        el("summary", { texte: "Plus de détails (sous-titre, genre, année…)" }),
+        el("summary", { texte: "Plus de détails" }),
         el("div", { classe: "grille-champs" }, [
           champTexte(oeuvre, "sous_titre", "Sous-titre", { max: 300 }),
           champTexte(oeuvre, "parolier", "Parolier", { max: 200 }),
@@ -734,7 +738,7 @@
     if (oeuvre.existante !== choix.uuid) oublierRemplacements(oeuvre);
     oeuvre.existante = choix.uuid;
     changer({ rendre: true, focus: "oeuvre-" + oeuvre.cle + "-detacher" });
-    annoncer("Rattachée à l'œuvre existante « " + choix.titre + " ».");
+    annoncer("Rattaché au morceau « " + choix.titre + " ».");
   }
 
   function rendreCandidats(oeuvre) {
@@ -752,7 +756,7 @@
               {
                 type: "button",
                 classe: "puce candidat",
-                title: "Ajouter les parties à cette œuvre au lieu d'en créer une nouvelle",
+                title: "Ajouter les parties à ce morceau au lieu d'en créer un nouveau",
                 onclick: function () {
                   rattacher(oeuvre, candidat);
                 },
@@ -770,8 +774,8 @@
     const recherche = el("div", { classe: "recherche-oeuvre", hidden: true }, [
       el("input", {
         type: "search",
-        placeholder: "Titre ou compositeur d'une œuvre de la bibliothèque",
-        "aria-label": "Chercher une œuvre existante",
+        placeholder: "Titre ou compositeur",
+        "aria-label": "Chercher un morceau de la bibliothèque",
         oninput: debounce(async function (evenement) {
           const texte = evenement.target.value;
           const resultats = recherche.querySelector(".resultats");
@@ -791,7 +795,7 @@
                       ]),
                     ]);
                   })
-                : [el("li", { classe: "discret", texte: "Aucune œuvre trouvée." })]
+                : [el("li", { classe: "discret", texte: "Aucun morceau trouvé." })]
             );
           } catch (erreur) {
             resultats.replaceChildren(el("li", { classe: "discret", texte: erreur.message }));
@@ -810,14 +814,14 @@
           if (!recherche.hidden) recherche.querySelector("input").focus();
         },
         "aria-expanded": "false",
-      }, ["Rattacher à une autre œuvre de la bibliothèque…"])
+      }, [candidats.length ? "Un autre morceau…" : "Rattacher à un morceau existant…"])
     );
     bloc.appendChild(recherche);
     return bloc;
   }
 
   function rendreRappelOeuvre(oeuvre) {
-    return el("p", { classe: "rappel-oeuvre" }, [icone("partition", 16), "Suite de l'œuvre « " + titreOeuvre(oeuvre) + " »"]);
+    return el("p", { classe: "rappel-oeuvre" }, ["Suite de « " + titreOeuvre(oeuvre) + " »"]);
   }
 
   function rafraichirTitresOeuvre() {
@@ -1023,11 +1027,11 @@
     const coupee = estCoupee(segment);
     const nombre = segment.fin - segment.debut + 1;
     const pages = nombre + (compterFeuilles(segment, "paysage") || nombre);
-    let explication = "Sans la découpe, une feuille reste une seule page.";
+    let explication = "Une feuille reste une seule page";
     if (coupee) {
-      explication = nombre + (nombre > 1 ? " feuilles → " : " feuille → ") + pages + " pages au plus (une moitié blanche n'est pas gardée).";
+      explication = nombre + (nombre > 1 ? " feuilles → " : " feuille → ") + pages + " pages au plus, sans les moitiés blanches";
     } else if (!compterFeuilles(segment, "double")) {
-      explication = "Aucune page double n'a été reconnue ici. Cochez si chaque feuille montre deux pages côte à côte.";
+      explication = "Aucune page double n'a été reconnue ici.";
     }
     const focus = "segment-" + segment.debut + "-couper";
     return el("label", { classe: "couper-en-deux" }, [
@@ -1048,8 +1052,18 @@
     ]);
   }
 
+  /* Où en est la partie. Sûre : rien à dire, le badge est là mais caché. */
+  function badgeSegment(segment) {
+    let classe = "badge attention point";
+    let texte = "";
+    if (segment.ecarte) [classe, texte] = ["badge", "Écartée"];
+    else if (sansInstrument(segment)) texte = "Instrument à choisir";
+    else if (verifiees.has(segment.debut)) [classe, texte] = ["badge accent point", "Vérifiée"];
+    else if (estAVerifier(segment)) texte = "À vérifier · " + Math.round((segment.confiance || 0) * 100) + " %";
+    return el("span", { classe: classe, texte: texte, hidden: !texte });
+  }
+
   function rendreSegment(segment, index) {
-    const confiance = segment.confiance || 0;
     const titre = libelleSegment(segment);
     const enTete = [
       el("span", { classe: "numero-segment", texte: String(index + 1) }),
@@ -1058,12 +1072,7 @@
         el("span", { classe: "discret", texte: pages(segment.debut, segment.fin) }),
       ]),
     ];
-    const badges = el("div", { classe: "badges-segment" });
-    if (segment.ecarte) badges.appendChild(el("span", { classe: "badge", texte: "Écartée" }));
-    else if (sansInstrument(segment)) badges.appendChild(el("span", { classe: "badge attention point", texte: "Instrument à choisir" }));
-    else if (verifiees.has(segment.debut)) badges.appendChild(el("span", { classe: "badge accent point", texte: "Vérifiée" }));
-    else if (confiance >= SEUIL) badges.appendChild(el("span", { classe: "badge succes point", texte: "Sûre · " + Math.round(confiance * 100) + " %" }));
-    else badges.appendChild(el("span", { classe: "badge attention point", texte: "À vérifier · " + Math.round(confiance * 100) + " %" }));
+    const badges = el("div", { classe: "badges-segment" }, [badgeSegment(segment)]);
     if (segment.copie_de !== null && segment.copie_de !== undefined) {
       badges.appendChild(el("span", { classe: "badge", texte: "Exemplaire en double" }));
     }
@@ -1115,7 +1124,7 @@
       const choixOeuvres = P.oeuvres.map(function (o) {
         return [o.cle, titreOeuvre(o)];
       });
-      choixOeuvres.push(["__nouvelle__", "+ Nouvelle œuvre…"]);
+      choixOeuvres.push(["__nouvelle__", "+ Nouveau morceau…"]);
       const champs = [
         rendreChampInstrument(segment, index),
         selectChoix(segment.transposition || "", D.choix.transpositions, {
@@ -1188,13 +1197,27 @@
       champs[1].querySelector("select").setAttribute("data-choix", "transposition");
       champs[6].querySelector("select").setAttribute("data-choix-oeuvre", "");
       champs[2].querySelector("label").appendChild(el("kbd", { texte: "P" }));
-      if (oeuvre && oeuvre.existante) champs.push(rendreChampRemplace(segment, oeuvre));
-      corps.push(el("div", { classe: "segment-champs grille-champs" }, champs));
+      // Ce qui se vérifie à chaque partie reste visible ; le reste se déplie, ouvert s'il dit quelque chose de particulier.
+      const ouvert = depliees.has(segment.debut) || segment.type !== "partie" || segment.tonalite || segment.libelle;
+      const plus = el("details", { classe: "plus-de-details", open: Boolean(ouvert) }, [
+        el("summary", { texte: "Plus de détails" }),
+        el("div", { classe: "grille-champs" }, champs.slice(4)),
+      ]);
+      plus.addEventListener("toggle", function () {
+        if (plus.open) depliees.add(segment.debut);
+        else depliees.delete(segment.debut);
+      });
+      corps.push(
+        el("div", { classe: "segment-champs" }, [
+          el("div", { classe: "grille-champs" }, champs.slice(0, 4).concat(oeuvre && oeuvre.existante ? [rendreChampRemplace(segment, oeuvre)] : [])),
+          plus,
+        ])
+      );
     } else {
       corps.push(
         el("p", { classe: "segment-ecarte discret" }, [
           segment.copie_de !== null && segment.copie_de !== undefined
-            ? "Exemplaire en double d'une autre partie : il ne sera pas rangé."
+            ? "Exemplaire en double : il ne sera pas rangé."
             : "Cette partie ne sera pas rangée.",
         ])
       );
@@ -1203,7 +1226,7 @@
     return el(
       "article",
       {
-        classe: "segment carte" + (segment.ecarte ? " ecarte" : "") + (estAVerifier(segment) ? " a-verifier" : ""),
+        classe: "fiche-partie carte" + (segment.ecarte ? " ecarte" : "") + (estAVerifier(segment) ? " a-verifier" : ""),
         "data-segment": index,
         "data-focus": "segment-" + segment.debut,
         tabindex: "-1",
@@ -1233,16 +1256,12 @@
     const libelle = carte.querySelector('[data-focus="segment-' + segment.debut + '-libelle"]');
     if (libelle) libelle.placeholder = libelleAutoDe(segment);
     const badge = carte.querySelector(".badges-segment .badge");
-    if (badge && !segment.ecarte) {
-      const manque = sansInstrument(segment);
-      badge.className = manque ? "badge attention point" : "badge accent point";
-      badge.textContent = manque ? "Instrument à choisir" : "Vérifiée";
-    }
+    if (badge && !segment.ecarte) badge.replaceWith(badgeSegment(segment));
     carte.classList.remove("a-verifier");
   }
 
   function marquerCourant(defiler) {
-    racine.querySelectorAll(".segment.courant").forEach(function (carte) {
+    racine.querySelectorAll(".fiche-partie.courant").forEach(function (carte) {
       carte.classList.remove("courant");
     });
     const carte = racine.querySelector('[data-segment="' + courant + '"]');
@@ -1261,16 +1280,18 @@
     P.segments.forEach(function (segment) { couvertes += segment.fin - segment.debut + 1; });
     const ignorees = NB_PAGES - couvertes;
     const aVerifier = P.segments.filter(estAVerifier).length;
-    const morceaux = [pluriel(gardees.length, "partie") + " à ranger dans " + pluriel(oeuvres.size, "œuvre")];
-    if (ignorees > 0) morceaux.push(pluriel(ignorees, "page ignorée", "pages ignorées"));
-    if (P.segments.length - gardees.length > 0) morceaux.push(pluriel(P.segments.length - gardees.length, "partie écartée", "parties écartées"));
+    const ecartees = P.segments.length - gardees.length;
+    const nonRangees = [];
+    if (ignorees > 0) nonRangees.push(pluriel(ignorees, "page ignorée", "pages ignorées"));
+    if (ecartees > 0) nonRangees.push(pluriel(ecartees, "partie écartée", "parties écartées"));
     if (resumeBarre) {
       resumeBarre.replaceChildren(
-        el("strong", { texte: morceaux[0] }),
-        morceaux.length > 1 ? " · " + morceaux.slice(1).join(" · ") : "",
+        el("strong", { texte: pluriel(gardees.length, "partie") + (oeuvres.size > 1 ? ", " + oeuvres.size + " morceaux" : "") }),
         aVerifier ? el("span", { classe: "badge attention point marge-gauche", texte: pluriel(aVerifier, "à vérifier", "à vérifier") }) : ""
       );
     }
+    // Ce qui ne sera pas rangé se lit à côté de « Valider », au téléphone aussi.
+    if (nonRangeesBarre) nonRangeesBarre.textContent = nonRangees.join(" · ");
     if (boutonValider) boutonValider.disabled = gardees.length === 0 || validationEnCours;
   }
 
@@ -1354,7 +1375,7 @@
     if (sansTitre) {
       const champ = racine.querySelector('[data-focus="oeuvre-' + sansTitre.cle + '-titre"]');
       if (champ) champ.focus();
-      window.Partitions.message("Une œuvre n'a pas de titre : donnez-lui un titre ou rattachez-la à une œuvre existante.", "error");
+      window.Partitions.message("Un morceau n'a pas de titre : donnez-lui un titre ou rattachez-le à un morceau existant.", "error");
       return;
     }
     validationEnCours = true;
@@ -1411,6 +1432,7 @@
 
   function focaliser(cle) {
     const cible = racine.querySelector('[data-focus="' + cle + '"]');
+    deplier(cible);
     if (cible) {
       cible.focus();
       cible.scrollIntoView({ block: "center", behavior: "smooth" });

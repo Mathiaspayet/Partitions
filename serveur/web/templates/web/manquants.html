@@ -1,34 +1,30 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}Il me manque{% endblock %}
+{% block tete_page %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}">{% endblock %}
+{% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li><a href="{% url 'web:bibliotheque' %}">{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</a></li>
   <li><span aria-current="page">Il me manque</span></li>
 </ol></nav>
-<div class="entete-page">
-  <div>
-    <h1>Il me manque</h1>
-    <p class="sous-titre">Les morceaux de vos répertoires actuels et de vos setlists à venir pour lesquels vous n'avez pas de partie : votre liste de numérisation.</p>
-  </div>
-  <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a></div>
+<div class="entete-page titre-et-bouton">
+  <h1>Il me manque</h1>
+  <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a>
 </div>
 {% if sans_pupitre %}
-<div class="alerte attention section">{% icone "attention" %}<p class="sans-marge"><strong>Vous n'avez aucun pupitre.</strong> Indiquez ce que vous jouez dans chaque formation : sans pupitre, Partitions ne sait pas quelle est votre partie. <a href="{% url 'web:ensembles' %}">Ouvrir les formations</a></p></div>
+<div class="alerte attention section">{% icone "attention" %}<p class="sans-marge"><strong>Vous n'avez aucun pupitre.</strong> Indiquez ce que vous jouez dans chaque formation. <a href="{% url 'web:ensembles' %}">Formations</a></p></div>
 {% endif %}
 {% if lignes %}
-<ul class="liste section">
+<ul class="lot">
   {% for ligne in lignes %}
-  <li>
-    {% icone "partition" 20 classe="discret" %}
-    <div class="principal">
-      <a class="titre" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">{{ ligne.oeuvre.titre }}</a>
-      <span class="meta">{% for raison in ligne.raisons %}{{ raison }}{% if not forloop.last %} · {% endif %}{% endfor %}{% if ligne.pupitres %} · il faudrait : {{ ligne.pupitres|join:", " }}{% endif %}</span>
-    </div>
-    {% if ligne.date %}<span class="badge attention">{{ ligne.date|date:"j M" }}</span>{% endif %}
-  </li>
+  <li><a class="entree" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">
+    <span class="texte"><span class="titre">{{ ligne.oeuvre.titre }}</span><span class="valeur entiere">{% if ligne.pupitres %}{{ ligne.pupitres|join:", " }} · {% endif %}{% for raison in ligne.raisons %}{{ raison }}{% if not forloop.last %} · {% endif %}{% endfor %}</span></span>
+    {% if ligne.date %}<span class="badge attention">{{ ligne.date|date:"j N" }}</span>{% endif %}
+    {% icone "chevron_droite" %}</a></li>
   {% endfor %}
 </ul>
 {% elif not sans_pupitre %}
-<div class="vide section"><span class="medaillon">{% icone "succes" %}</span><h3>Rien ne manque</h3><p>Vous avez une partie pour chaque morceau de vos répertoires actuels et de vos setlists à venir.</p></div>
+<div class="vide"><span class="medaillon">{% icone "succes" %}</span><h2>Rien ne manque</h2><p>Vous avez une partie pour chaque morceau.</p></div>
 {% endif %}
 {% endblock %}

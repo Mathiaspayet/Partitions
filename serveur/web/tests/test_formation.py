@@ -1,11 +1,18 @@
 """
-Page d'une formation et haut de la fiche d'un morceau : parties de la famille en boutons, sélecteur retenu par
-formation, morceaux en cours puis archivés, archivage personnel et « Annuler », gestion selon les droits.
+Page d'une formation et haut de la fiche d'un morceau : parties de la famille en boutons, sélecteur et affichage retenus
+sur l'appareil, recherche, morceaux en cours puis archivés, archivage personnel et « Annuler », gestion selon les droits.
+Les règles de formation.mjs (recherche pendant la frappe) sont essayées par js/formation.test.mjs, lancé d'ici.
 """
 import datetime
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
 
+from django.conf import settings
 from django.db import connection
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +23,9 @@ from bibliotheque.tests.outils import (
     creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre, instrument,
 )
 from bibliotheque.setlists import enregistrer_setlist
-from web.repertoire import COOKIE_INSTRUMENTS
+from web import repertoire
+from web.repertoire import COOKIE_AFFICHAGE, COOKIE_INSTRUMENTS
+from web.templatetags.partitions import couleurs_formation
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 
@@ -77,8 +86,60 @@ class PartiesTests(Base):
             lecture = reverse("lecteur:partie", args=[self.partie(self.bolero, nom, pupitre).uuid])
             self.assertContains(page, f'href="{lecture}?formation={self.harmonie.uuid}"')
         self.assertNotContains(page, reverse("lecteur:partie", args=[self.partie(self.bolero, "Tuba").uuid]))
-        self.assertContains(page, "Toutes (7)", count=2)
-        self.assertContains(page, "Vous jouez : Saxophone alto en Mi♭ 1")
+        # Ma partie n'a pas de second bouton ; le reste est derrière la fiche : « ⋮ », et un lien par ligne de la liste.
+        self.assertEqual([p["libelle"] for p in bolero["autres"]], ["Alto 2", "Ténor"])
+        self.assertContains(page, '<span class="mon-pupitre"> · saxophone alto en Mi♭ 1</span>')
+        self.client.get(self.adresse, {"affichage": "liste"})
+        page = self.client.get(self.adresse)
+        self.assertContains(page, '<span class="visuellement-cache"> : Boléro</span>', count=1)
+        self.assertEqual(re.findall(r'class="toutes"[^>]*>(\d+ parties)<', page.content.decode()), ["7 parties"] * 2)
+
+    def test_les_autres_parties_partent_de_mon_instrument(self):
+        """Le soprano, avant l'alto sur un conducteur, passe après les autres : boutons, colonnes et fiche."""
+        for oeuvre in (self.bolero, self.carmen):
+            creer_partie(oeuvre, "Saxophone soprano", transposition="sib", ordre=0)
+        creer_partie(self.bolero, "Saxophone baryton", transposition="mib", ordre=9)
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.carmen, partie=None).save()
+        bolero, carmen = self.morceaux()["en_cours"]
+        self.assertEqual(self.libelles(bolero), ["Alto 1", "Alto 2", "Ténor", "Baryton", "Soprano"])
+        # Un morceau que je ne joue pas suit le même ordre, et les colonnes de la liste aussi.
+        self.assertEqual(self.libelles(carmen), ["Alto 1", "Alto 2", "Ténor", "Soprano"])
+        self.assertEqual({p["libelle"]: p["colonne"] for p in bolero["autres"]}, {"Alto 2": 0, "Ténor": 2, "Baryton": 3, "Soprano": 4})
+        self.assertEqual({p["libelle"]: p["colonne"] for p in carmen["autres"]}, {"Alto 1": 0, "Alto 2": 1, "Ténor": 2, "Soprano": 4})
+        fiche = self.client.get(reverse("web:oeuvre", args=[self.bolero.uuid]) + f"?formation={self.harmonie.uuid}")
+        self.assertEqual(self.libelles({"parties": fiche.context["boutons"]["miennes"]}), self.libelles(bolero))
+
+    def test_deux_instruments_les_colonnes_suivent_celui_que_je_joue_le_plus(self):
+        creer_pupitre(self.harmonie, self.camille, "Saxophone ténor", transposition="sib")
+        autre = self.morceau("Danse")
+        for oeuvre in (self.bolero, self.carmen, autre):
+            creer_partie(oeuvre, "Saxophone soprano", transposition="sib", ordre=0)
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.bolero, partie=self.partie(self.bolero, "Saxophone ténor")).save()
+        bolero, carmen, danse = self.morceaux()["en_cours"]
+        self.assertEqual(self.libelles(bolero), ["Ténor", "Soprano", "Alto 1", "Alto 2"])
+        for morceau in (carmen, danse):
+            self.assertEqual(self.libelles(morceau), ["Alto 1", "Alto 2", "Ténor", "Soprano"])
+        self.assertEqual({p["libelle"]: p["colonne"] for p in carmen["autres"]}, {"Alto 2": 0, "Ténor": 1, "Soprano": 2})
+        self.assertEqual({p["libelle"]: p["colonne"] for p in bolero["autres"]}, {"Alto 1": 0, "Soprano": 2, "Alto 2": 3})
+
+    def test_un_libelle_ecrit_a_la_main_suit_les_autres(self):
+        """« Saxophone alto 1 + solo (alto) » s'affiche « Alto 1 + solo » ; deux libellés semblables restent entiers."""
+        alto1, alto2 = (self.partie(self.bolero, "Saxophone alto", pupitre) for pupitre in ("1", "2"))
+        alto1.libelle = "Saxophone alto 1 + solo (alto)"
+        alto1.save()
+        parties = self.morceaux()["en_cours"][0]["parties"]
+        self.assertEqual([p["libelle"] for p in parties], ["Alto 1 + solo", "Alto 2", "Ténor"])
+        self.assertEqual(parties[0]["entier"], "Saxophone alto 1 + solo (alto)")
+        alto2.libelle = "Saxophone alto 1 + solo"
+        alto2.save()
+        self.assertEqual(
+            self.libelles(self.morceaux()["en_cours"][0]),
+            ["Saxophone alto 1 + solo (alto)", "Saxophone alto 1 + solo", "Ténor"],
+        )
+        # Un nom qui ne commence pas par l'instrument est laissé tel quel.
+        alto2.libelle = "Solo d'alto"
+        alto2.save()
+        self.assertEqual(self.libelles(self.morceaux()["en_cours"][0]), ["Alto 1 + solo", "Solo d'alto", "Ténor"])
 
     def test_une_partie_remplacee_ou_a_la_corbeille_n_a_pas_de_bouton(self):
         ancienne, tenor = self.partie(self.bolero, "Saxophone alto", "2"), self.partie(self.bolero, "Saxophone ténor")
@@ -97,8 +158,8 @@ class PartiesTests(Base):
         bolero, carmen = self.morceaux(page)["en_cours"]
         self.assertEqual((bolero["ma_partie"], bolero["tacet"], self.libelles(bolero)), (None, False, ["Ténor"]))
         self.assertEqual((carmen["ma_partie"], carmen["tacet"]), (None, True))
-        self.assertContains(page, "Pas de partie pour vous", count=1)
-        self.assertContains(page, "Vous ne jouez pas ce morceau", count=1)
+        self.assertContains(page, "Pas de partie pour moi", count=1)
+        self.assertContains(page, "Je ne joue pas ce morceau", count=1)
         # Le titre mène alors à la fiche.
         self.assertContains(page, f'<a class="titre" href="{reverse("web:oeuvre", args=[self.bolero.uuid])}?formation={self.harmonie.uuid}">')
 
@@ -110,7 +171,7 @@ class PartiesTests(Base):
         for morceau in self.morceaux()["en_cours"]:
             self.assertEqual(morceau["ma_partie"], str(medley.uuid))
             self.assertEqual(morceau["parties"][0]["uuid"], str(medley.uuid))
-            self.assertEqual(morceau["vignette"], medley.fichier.sha256)
+            self.assertEqual(morceau["apercu"]["sha256"], medley.fichier.sha256)
 
     def test_repertoire_vide(self):
         page = self.client.get(reverse("web:ensemble", args=[self.big_band.uuid]))
@@ -138,10 +199,23 @@ class SelecteurTests(Base):
         morceaux = self.morceaux()
         self.assertEqual(
             morceaux["options"],
-            [("mes", "Mes instruments (Saxophones)"), ("Flûtes", "Flûtes"), ("Clarinettes", "Clarinettes"),
+            [("mes", "Saxophones"), ("Flûtes", "Flûtes"), ("Clarinettes", "Clarinettes"),
              ("Basses", "Basses"), ("tous", "Tous")],
         )
         self.assertEqual(morceaux["choix"], "mes")
+        # Deux familles : les nommer toutes ne tiendrait pas dans la bande d'un téléphone.
+        creer_pupitre(self.harmonie, self.camille, "Tuba")
+        morceaux = self.morceaux()
+        self.assertEqual((morceaux["options"][0], morceaux["famille"]), (("mes", "Mes instruments"), "Saxophones, Basses"))
+
+    def test_pas_de_selecteur_quand_il_ne_changerait_rien(self):
+        self.assertContains(self.client.get(self.adresse), 'id="choix-instruments"', count=1)
+        seul = creer_oeuvre("Solo")
+        creer_partie(seul, "Clarinette", transposition="sib")
+        Repertoire(ensemble=self.big_band, oeuvre=seul).save()
+        page = self.client.get(reverse("web:ensemble", args=[self.big_band.uuid]))
+        self.assertContains(page, 'id="chercher-morceau"', count=1)
+        self.assertNotContains(page, "choix-instruments")
 
     def test_le_choix_est_retenu_pour_cette_formation_sur_cet_appareil(self):
         reponse = self.choisir("Clarinettes")
@@ -160,7 +234,7 @@ class SelecteurTests(Base):
         self.choisir("tous")
         page = self.client.get(self.adresse)
         self.assertEqual(len(self.morceaux(page)["en_cours"][0]["parties"]), 7)
-        self.assertNotContains(page, "Toutes (7)")
+        self.assertEqual(self.morceaux(page)["famille"], "Parties")
 
     def test_une_valeur_inconnue_ou_un_cookie_abime_vaut_mes_instruments(self):
         for valeur in ("Ukulélés", "x" * 5000, "é;\r\nSet-Cookie: a=b", ""):
@@ -178,7 +252,7 @@ class SelecteurTests(Base):
         self.assertEqual(len(morceaux["en_cours"][0]["parties"]), 7)
 
 
-INVITATION = "Dites ce que vous jouez ici, et Partitions ouvrira votre partie."
+INVITATION = "Que jouez-vous ici ?"
 
 
 class SansPupitreTests(Base):
@@ -196,7 +270,7 @@ class SansPupitreTests(Base):
         texte = page.content.decode()
         self.assertLess(texte.index(INVITATION), texte.index('id="repertoire"'))
         self.assertContains(page, "Choisir mon instrument")
-        self.assertNotContains(page, "Pas de partie pour vous")
+        self.assertNotContains(page, "Pas de partie pour moi")
         self.assertFalse(page.context.get("ouvrir_pupitre"))
         self.assertTrue(self.client.get(self.adresse, {"pupitre": "1"}).context["ouvrir_pupitre"])
 
@@ -251,10 +325,260 @@ class SansPupitreTests(Base):
             par=self.camille, via="web",
         )  # fmt: skip
         page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
-        self.assertContains(page, "Dites ce que vous jouez dans « Harmonie de démonstration »")
+        self.assertContains(page, "Que jouez-vous dans « Harmonie de démonstration » ?")
         self.assertContains(page, f'href="{self.adresse}?pupitre=1"')
         self.assertNotContains(page, "Pas de partie pour")
         self.assertNotContains(page, "importez-la")
+
+
+class RechercheTests(Base):
+    """Avec JavaScript, formation.mjs filtre pendant la frappe ; sans lui, ou au retour d'une partition, le serveur."""
+
+    def setUp(self):
+        super().setUp()
+        self.archiver(self.carmen)
+
+    def montres(self, page):
+        morceaux = self.morceaux(page)
+        return [m["oeuvre"].titre for m in morceaux["en_cours"] + morceaux["archives"] if not m["masque"]]
+
+    def test_filtree_par_le_serveur(self):
+        page = self.client.get(self.adresse, {"q": " BOLÉR "})
+        self.assertEqual(self.montres(page), ["Boléro"])
+        contenu = page.content.decode()
+        self.assertRegex(contenu, rf'id="morceau-{self.carmen.uuid}"[^>]* hidden>')
+        self.assertRegex(contenu, r'<section class="morceaux-archives"[^>]* hidden>')
+        self.assertRegex(contenu, r'<div class="aucun-morceau" hidden>')
+        self.assertIn('name="q" value="BOLÉR"', contenu)
+        # Tous les morceaux restent dans la page : effacer la recherche n'a rien à redemander.
+        self.assertIn(f'id="morceau-{self.bolero.uuid}"', contenu)
+
+    def test_les_archives_aussi(self):
+        self.archiver(self.morceau("Danse"))
+        self.assertContains(self.client.get(self.adresse), "Archivés <span data-nombre>2</span>")
+        page = self.client.get(self.adresse, {"q": "carmen"})
+        self.assertEqual(self.montres(page), ["Carmen"])
+        self.assertContains(page, "Archivés <span data-nombre>1</span>")  # combien la recherche en montre
+
+    def test_aucun_resultat(self):
+        page = self.client.get(self.adresse, {"q": "l'été & <b>"})
+        self.assertEqual(self.montres(page), [])
+        self.assertContains(page, '<div class="aucun-morceau">')
+        self.assertContains(page, "<span data-demande>l&#x27;été &amp; &lt;b&gt;</span>")
+        self.assertContains(page, f'href="{reverse("web:bibliotheque")}?q=l%27%C3%A9t%C3%A9%20%26%20%3Cb%3E"')
+
+    def test_changer_d_instrument_ou_d_affichage_garde_la_recherche(self):
+        for parametres in ({"instruments": "tous"}, {"affichage": "vignettes"}):
+            reponse = self.client.get(self.adresse, {"q": "été & co", **parametres})
+            self.assertRedirects(reponse, self.adresse + "?q=%C3%A9t%C3%A9+%26+co")
+        self.assertContains(self.client.get(self.adresse, {"q": "a&b"}), 'href="?affichage=vignettes&amp;q=a%26b"')
+
+    def test_ce_qui_repond(self):
+        textes = [
+            repertoire._texte_cherche(creer_oeuvre(titre, compositeur=compositeur, arrangeur=arrangeur))
+            for titre, compositeur, arrangeur in (
+                ("L'Homme à la valise", "Jeanne Leroux", ""), ("The Last Countdown", "Nora Field", "Åke Ørsted"),
+                ("Cœur de loup", "", ""), ("Down by the Riverside", "Traditionnel", ""),
+            )
+        ]  # fmt: skip
+        for demande, attendus in (
+            ("homme", [0]), ("lhomme", [0]), ("l’hom", [0]), ("valise leroux", [0]), ("coeur", [2]), ("orsted ake", [1]),
+            ("down", [3]),  # au début d'un mot d'abord…
+            ("ountdown", [1]),  # … et à l'intérieur seulement si rien d'autre ne va
+            ("", [0, 1, 2, 3]), ("!", [0, 1, 2, 3]), ("valise loup", []),
+        ):  # fmt: skip
+            with self.subTest(demande):
+                trouves = repertoire.trouver(textes, demande)
+                self.assertEqual([rang for rang, trouve in enumerate(trouves) if trouve], attendus)
+
+
+class AffichageTests(Base):
+    """En vignettes ou en liste : retenu sur l'appareil pour toutes les formations, dessiné d'emblée par le serveur."""
+
+    def test_retenu(self):
+        self.assertContains(self.client.get(self.adresse), '<ul class="morceaux en-vignettes', count=1)
+        reponse = self.client.get(self.adresse, {"affichage": "liste"})
+        self.assertRedirects(reponse, self.adresse)
+        cookie = reponse.cookies[COOKIE_AFFICHAGE]
+        self.assertEqual((cookie.value, cookie["path"], cookie["samesite"], cookie["httponly"]),
+                         ("liste", reverse("web:ensembles"), "Lax", True))  # fmt: skip
+        page = self.client.get(self.adresse)
+        self.assertContains(page, '<ul class="morceaux en-liste', count=1)
+        self.assertRegex(page.content.decode(), r'affichage=liste" title="En liste" aria-current="true"')
+        # Un archivage recharge les morceaux seuls, dans le même affichage.
+        self.assertContains(self.archiver(self.carmen), '<ul class="morceaux en-liste', count=1)
+        self.assertRedirects(self.client.get(self.adresse, {"affichage": "vignettes"}), self.adresse)
+        self.assertEqual(self.client.get(self.adresse).context["affichage"], "vignettes")
+
+    def test_une_valeur_inconnue_vaut_les_vignettes(self):
+        for valeur in ("grille", "x" * 5000, "é;\r\nSet-Cookie: a=b", ""):
+            reponse = self.client.get(self.adresse, {"affichage": valeur})
+            self.assertEqual(reponse.cookies[COOKIE_AFFICHAGE].value, "vignettes")
+        self.client.cookies[COOKIE_AFFICHAGE] = "n'importe quoi"
+        self.assertEqual(self.client.get(self.adresse).context["affichage"], "vignettes")
+
+    def test_la_vignette_dit_ce_que_je_joue(self):
+        """À la place de la page : « Tacet » si je ne joue pas, un cadre à remplir si je n'ai pas de partie."""
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.carmen, partie=None).save()
+        for pupitre in ("1", "2"):
+            corbeille.mettre_a_la_corbeille(self.partie(self.bolero, "Saxophone alto", pupitre), par=self.camille, via="web")
+        page = self.client.get(self.adresse)
+        self.assertContains(page, '<span class="mot-tacet">Tacet</span>', count=1)
+        self.assertContains(page, f'<li class="morceau tacet multi" id="morceau-{self.carmen.uuid}"')
+        self.assertContains(page, f'<li class="morceau sans-partie multi" id="morceau-{self.bolero.uuid}"')
+        self.client.get(self.adresse, {"affichage": "liste"})
+        self.assertNotContains(self.client.get(self.adresse), "mot-tacet")
+        # Sans pupitre, la page ne sait pas ce que je joue : elle ne reproche rien.
+        for pupitre in Pupitre.objets_actifs.filter(utilisateur=self.camille):
+            corbeille.mettre_a_la_corbeille(pupitre, par=self.camille, via="web")
+        self.assertNotContains(self.client.get(self.adresse), "sans-partie")
+
+    def test_grandes_vignettes_quand_il_y_en_a_peu(self):
+        self.assertTrue(self.morceaux()["peu"])
+        for numero in range(repertoire.PEU_DE_MORCEAUX):
+            self.morceau(f"Morceau {numero}")
+        self.assertFalse(self.morceaux()["peu"])
+
+    def test_une_seule_partie_par_morceau(self):
+        """Pas de colonnes de boutons : formation.css met alors plusieurs morceaux par ligne."""
+        self.assertContains(self.client.get(self.adresse), "a-parties")
+        self.client.force_login(self.sacha)  # il n'y a qu'une flûte
+        page = self.client.get(self.adresse)
+        self.assertFalse(self.morceaux(page)["plusieurs"])
+        self.assertNotContains(page, "a-parties")
+        self.client.get(self.adresse, {"affichage": "liste"})
+        self.assertNotContains(self.client.get(self.adresse), 'class="toutes"')
+
+
+class ColonnesTests(SimpleTestCase):
+    """Les boutons des autres parties, alignés d'un morceau à l'autre ; ce qui ne tient pas va derrière « +n »."""
+
+    INSTRUMENTS = {"sop": {"ordre": 1}, "alto": {"ordre": 2}, "tenor": {"ordre": 3}, "bar": {"ordre": 4}}
+    LIBELLES = {"sop": "Soprano", "alto": "Alto 2", "tenor": "Ténor", "bar": "Baryton"}
+
+    def morceau(self, *instruments, variantes=0):
+        autres = [
+            {"uuid": i, "libelle": self.LIBELLES[i], "instrument": i, "colonne": None, "ecrans": [], "variante": False}
+            for i in instruments
+        ]
+        autres += [
+            {"uuid": f"v{n}", "libelle": "Alto 1 (solo)", "instrument": "alto", "colonne": None, "ecrans": [], "variante": True}
+            for n in range(variantes)
+        ]
+        return {"autres": autres, "plus": {}}
+
+    def ranger(self, *morceaux, ecran="etroit"):
+        largeurs = repertoire._colonnes(morceaux, self.INSTRUMENTS)
+        return repertoire._repartir(morceaux, largeurs, ecran)
+
+    def montrees(self, morceau, ecran="etroit"):
+        return sorted(((p["libelle"], p["colonne"]) for p in morceau["autres"] if ecran in p["ecrans"]), key=lambda p: p[1])
+
+    def test_une_colonne_par_instrument_les_rares_a_la_fin(self):
+        morceaux = [self.morceau("alto", "tenor", "bar") for _ in range(3)] + [self.morceau("sop", "tenor", "bar")]
+        colonnes = self.ranger(*morceaux)
+        self.assertEqual(self.montrees(morceaux[0]), [("Alto 2", 0), ("Ténor", 1), ("Baryton", 2)])
+        self.assertEqual(self.montrees(morceaux[3]), [("Ténor", 1), ("Baryton", 2), ("Soprano", 3)])
+        self.assertEqual(colonnes, "5.75rem 5.75rem 5.75rem 5.75rem")
+        self.assertEqual([m["plus"]["etroit"]["nombre"] for m in morceaux], [0] * 4)
+
+    def test_dans_la_page_l_ordre_de_la_rangee(self):
+        """Un second alto (je ne joue pas ce morceau) a sa colonne au bout, mais suit le premier sur un téléphone."""
+        habituels = [self.morceau("alto", "tenor") for _ in range(3)]
+        deux_altos = self.morceau("alto", "alto", "tenor")
+        self.ranger(*habituels, deux_altos)
+        self.assertEqual([(p["libelle"], p["colonne"]) for p in deux_altos["autres"]], [("Alto 2", 0), ("Alto 2", 2), ("Ténor", 1)])
+
+    def test_les_variantes_derriere_plus_n(self):
+        avec, sans = self.morceau("alto", "tenor", variantes=2), self.morceau("alto", "tenor")
+        self.assertEqual(self.ranger(avec, sans), "5.75rem 5.75rem 5.75rem")  # la dernière pour « +2 »
+        self.assertEqual(avec["plus"]["etroit"], {"nombre": 2, "case": 3})
+        self.assertEqual(self.montrees(avec), [("Alto 2", 0), ("Ténor", 1)])
+        self.assertEqual(sans["plus"]["etroit"]["nombre"], 0)
+
+    def test_trop_de_parties_pour_l_ecran(self):
+        toutes = self.morceau("sop", "alto", "tenor", "bar", variantes=1)
+        self.assertEqual(self.ranger(toutes), "5.75rem 5.75rem 5.75rem 5.75rem")
+        self.assertEqual(self.montrees(toutes), [("Soprano", 0), ("Alto 2", 1), ("Ténor", 2)])
+        self.assertEqual(toutes["plus"]["etroit"], {"nombre": 2, "case": 4})  # « +2 » prend la place du baryton
+        self.ranger(toutes, ecran="large")
+        self.assertEqual(len(self.montrees(toutes, "large")), 4)
+        self.assertEqual(toutes["plus"]["large"], {"nombre": 1, "case": 5})
+
+    def test_un_nom_long_elargit_sa_colonne(self):
+        morceau = self.morceau("alto")
+        morceau["autres"][0]["libelle"] = "Grille – Sol majeur"
+        self.assertEqual(self.ranger(morceau), "11rem")
+
+
+class HautDeLaPageTests(Base):
+    def test_le_sigle_et_la_couleur_de_la_formation(self):
+        for nom, attendu in (
+            ("Harmonie de démonstration", "HD"), ("L'Écho des Sources", "ES"), ("Big band du jeudi", "BB"), ("Quintette", "QU"),
+            ("Les Uns", "UN"), ("La", "LA"), ("4 saisons", "4S"), ("♫", ""),
+        ):  # fmt: skip
+            self.assertEqual(repertoire.sigle(nom), attendu, nom)
+        # Toute la page prend la couleur de la formation (calmée, web/couleurs.py) ; le menu, celle de chacune.
+        self.harmonie.couleur, self.big_band.couleur = "#0E7C74", "#B3261E"
+        self.harmonie.save()
+        self.big_band.save()
+        contenu = self.client.get(self.adresse).content.decode()
+        self.assertIn(f'sous-bande" style="{couleurs_formation("#0E7C74")}"', contenu)
+        for couleur, sigle in (("#0E7C74", "HD"), ("#B3261E", "BB")):
+            self.assertRegex(contenu, rf'class="sigle petit"[^>]*style="{re.escape(couleurs_formation(couleur))}"[^>]*>{sigle}<')
+
+    def menu(self, adresse=None):
+        return [(f["ensemble"].nom, f["ici"]) for f in self.client.get(adresse or self.adresse).context["formations"]]
+
+    def test_changer_de_formation(self):
+        ailleurs = creer_ensemble("Chorale d'à côté", type="autre")
+        self.assertEqual(self.menu(), [("Big band du jeudi", False), ("Harmonie de démonstration", True)])
+        page = self.client.get(self.adresse)
+        self.assertContains(page, f'<a href="{self.adresse}" aria-current="page">')
+        self.assertContains(page, f'<a href="{reverse("web:ensembles")}">')
+        self.assertContains(page, "Toutes les formations")
+        # Un administrateur les voit toutes : ici, les siennes et celle qu'il regarde.
+        self.assertIn(("Chorale d'à côté", True), self.menu(reverse("web:ensemble", args=[ailleurs.uuid])))
+        # Une formation archivée n'est plus proposée, sauf pendant qu'on la regarde.
+        self.big_band.archive = True
+        self.big_band.save()
+        self.assertEqual(self.menu(), [("Harmonie de démonstration", True)])
+        self.assertIn(("Big band du jeudi", True), self.menu(reverse("web:ensemble", args=[self.big_band.uuid])))
+        # Un simple utilisateur : celles qui lui sont ouvertes.
+        self.client.force_login(self.sacha)
+        self.assertEqual(self.menu(), [("Harmonie de démonstration", True)])
+
+    def test_sans_pupitre_ici(self):
+        corbeille.mettre_a_la_corbeille(self.pupitre, par=self.camille, via="web")
+        # Rien à dire dans la bande : pas de mention, plutôt que « aucun pupitre » à chaque visite.
+        page = self.client.get(self.adresse)
+        self.assertNotContains(page, 'class="mon-pupitre"')
+        self.assertNotContains(page, "aucun pupitre")
+
+    def test_gerer_aussi_en_mode_jeu(self):
+        for mode in ("", "jeu"):
+            self.client.cookies["mode"] = mode
+            self.assertContains(self.client.get(self.adresse), 'class="bouton secondaire gerer-formation" href="#gestion"', count=1)
+
+
+NODE = shutil.which("node")
+
+
+class JavaScriptTests(SimpleTestCase):
+    """formation.mjs passe les mêmes cas que le serveur. Sans Node (image Docker) : sauté ; en CI hors de l'image : échec."""
+
+    def test_node_test(self):
+        if not NODE:
+            if os.environ.get("CI") and not Path("/app/manage.py").exists():
+                self.fail("Node est introuvable : les tests JavaScript du site doivent tourner en CI.")
+            self.skipTest("Node n'est pas installé")
+        sortie = subprocess.run(
+            [NODE, "--test", "--test-reporter=tap", str(Path(__file__).resolve().parent / "js" / "formation.test.mjs")],
+            capture_output=True, text=True, timeout=120, check=False,
+            env={**os.environ, "PARTITIONS_CONTRATS": str(settings.PARTITIONS_CONTRATS)},
+        )  # fmt: skip
+        self.assertEqual(sortie.returncode, 0, sortie.stdout[-6000:] + sortie.stderr[-2000:])
+        self.assertIn("# fail 0", sortie.stdout)
 
 
 class ArchivageTests(Base):
@@ -268,6 +592,8 @@ class ArchivageTests(Base):
         self.assertEqual(self.titres(self.morceaux(reponse)["en_cours"]), ["Carmen"])
         self.assertEqual(self.titres(self.morceaux(reponse)["archives"]), ["Boléro"])
         self.assertContains(reponse, "« Boléro » est archivé pour vous.")
+        # Le compte de la bande suit.
+        self.assertContains(reponse, '<span id="compte-morceaux" hx-swap-oob="true">1 morceau · <a href="#archives">1 archivé</a></span>')
         self.assertContains(reponse, 'hx-swap-oob="innerHTML:#bandeau-annuler"')
         self.assertContains(reponse, '<input type="hidden" name="annulation" value="1">')
         annulation = self.archiver(self.bolero, "0", annulation="1")
@@ -279,19 +605,17 @@ class ArchivageTests(Base):
 
     def test_la_zone_rechargee_reste_en_place(self):
         """Une réponse ne remplace que le contenu : celle d'un second toucher, déjà parti, retrouve la zone. Et
-        chacune dit quand elle a été lue, pour que morceaux.js garde la plus récente."""
+        chacune dit quand elle a été lue, pour que morceaux.js garde la plus récente. À la formation, un seul menu sert à
+        tous les morceaux : ses demandes passent une à une, par la zone (hx-sync, formation.mjs)."""
         fiche = reverse("web:oeuvre", args=[self.bolero.uuid])
         archiver = {"action": "archiver_morceau", "archive": "1"}
-        for adresse, zone, donnees in (
-            (self.adresse, "repertoire", archiver | {"oeuvre": str(self.bolero.uuid)}),
-            (self.adresse, "repertoire", {"action": "favori", "favori": "1", "oeuvre": str(self.bolero.uuid)}),
-            (fiche, "au-repertoire", archiver | {"ensemble": str(self.harmonie.uuid)}),
+        for adresse, zone, attribut, donnees in (
+            (self.adresse, "repertoire", 'hx-sync="this:queue all"', archiver | {"oeuvre": str(self.bolero.uuid)}),
+            (self.adresse, "repertoire", "hx-sync", {"action": "favori", "favori": "1", "oeuvre": str(self.bolero.uuid)}),
+            (fiche, "au-repertoire", 'hx-target="#au-repertoire">', archiver | {"ensemble": str(self.harmonie.uuid)}),
         ):
             with self.subTest(zone=zone, action=donnees["action"]):
-                self.assertRegex(
-                    self.client.get(adresse).content.decode(),
-                    rf'id="{zone}"[^>]* hx-target="#{zone}">',
-                )
+                self.assertRegex(self.client.get(adresse).content.decode(), rf'id="{zone}"[^>]* {attribut}')
                 avant = self.client.post(adresse, donnees, **HTMX)
                 apres = self.client.post(adresse, donnees, **HTMX)
                 self.assertNotContains(apres, f'id="{zone}"')
@@ -301,11 +625,11 @@ class ArchivageTests(Base):
     def test_les_archives_viennent_apres_un_separateur(self):
         self.archiver(self.bolero)
         contenu = self.client.get(self.adresse).content.decode()
-        reperes = ["En cours (1)", f'id="morceau-{self.carmen.uuid}"', 'id="archives"', "Archivés (1)",
-                   f'id="morceau-{self.bolero.uuid}"', "Remettre en cours", 'id="gestion"']
+        reperes = ['id="repertoire"', "Morceaux en cours", f'id="morceau-{self.carmen.uuid}"', 'id="archives"', "Archivés",
+                   "pour moi seulement", f'id="morceau-{self.bolero.uuid}"', 'id="gestion"']
         positions = [contenu.index(repere) for repere in reperes]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn("1 archivé", contenu)
+        self.assertIn('1 morceau · <a href="#archives">1 archivé</a>', contenu)
 
     def test_archiver_ne_vaut_que_pour_moi_et_pour_cette_formation(self):
         Repertoire(ensemble=self.big_band, oeuvre=self.bolero).save()
@@ -337,13 +661,15 @@ class ArchivageTests(Base):
         donnees = {"action": "favori", "oeuvre": str(self.bolero.uuid), "favori": "1"}
         reponse = self.client.post(self.adresse, donnees, **HTMX)
         self.assertTrue(self.morceaux(reponse)["en_cours"][0]["favori"])
-        self.assertContains(reponse, 'aria-pressed="true"', count=1)
+        self.assertContains(reponse, "data-favori", count=1)
+        self.assertRegex(reponse.content.decode(), r'<span class="etoile-page"><svg [^>]*aria-label="Favori"')
         self.assertTrue(Favori.objets_actifs.filter(utilisateur=self.camille, oeuvre=self.bolero).exists())
 
     def test_compteurs_de_la_liste_des_formations(self):
-        self.assertContains(self.client.get(reverse("web:ensembles")), "2 œuvres au répertoire")
+        """Seulement les morceaux en cours : les archivés se comptent dans la formation."""
+        self.assertContains(self.client.get(reverse("web:ensembles")), "2&nbsp;morceaux<")
         self.archiver(self.bolero)
-        self.assertContains(self.client.get(reverse("web:ensembles")), "1 en cours, 1 archivé<")
+        self.assertContains(self.client.get(reverse("web:ensembles")), "1&nbsp;morceau<")
 
 
 class DroitsTests(Base):
@@ -543,7 +869,7 @@ class FicheTests(Base):
             texte = self.client.get(self.fiche).content.decode()
             debut, reste = texte.split('<details class="section gestion" id="gestion">')
             fin = reste.index("<dialog")
-            for haut in ("Lire ma partie", "Autres instruments", "Ajouter aux favoris", "Archiver"):
+            for haut in ("Ouvrir ma partie", "Autres instruments", "Ajouter aux favoris", "Archiver"):
                 self.assertIn(haut, debut, compte)
             for replie in ('id="titre-parties"', 'id="choix"', 'id="titre-repertoire"', 'id="titre-fiche"'):
                 self.assertNotIn(replie, debut, compte)

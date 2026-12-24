@@ -30,6 +30,12 @@ def ordre_affiche(html):
     return json.loads(trouve.group(1).replace("&quot;", '"'))
 
 
+def ecritures_repertoire(formation, oeuvre, par):
+    from web import ecritures
+
+    ecritures.mettre_au_repertoire(formation, oeuvre, "actuel", par=par)
+
+
 class Base(DossiersTemporaires, TestCase):
     def setUp(self):
         super().setUp()
@@ -95,11 +101,60 @@ class OuvertureDesPagesTests(Base):
         page = self.client.get(reverse("web:bibliotheque"), {"q": "toto"})
         self.assertContains(page, "Africa")
         self.assertNotContains(page, "Libertango")
-        self.assertContains(page, f"/fichiers/{self.clarinette.fichier.sha256}/pages/0.jpg?largeur=400")
+        self.assertContains(page, f"/fichiers/{self.clarinette.fichier.sha256}/pages/0.jpg?cadre=titre")
+        self.assertContains(page, '<p id="bilan-recherche" aria-live="polite">1 morceau trouvé</p>', html=True)
         partiel = self.client.get(reverse("web:bibliotheque"), {"q": "liber"}, HTTP_HX_REQUEST="true")
         self.assertTemplateUsed(partiel, "web/bibliotheque/_resultats.html")
         self.assertTemplateNotUsed(partiel, "web/base.html")
         self.assertContains(partiel, "Libertango")
+        # Le nombre trouvé et celui des filtres sont dans la bande, hors de la zone remplacée.
+        self.assertContains(partiel, '<div hx-swap-oob="innerHTML:#bilan-recherche">1 morceau trouvé</div>', html=True)
+        self.assertContains(partiel, 'hx-swap-oob="innerHTML:#nb-filtres"')
+        self.assertNotContains(page, "hx-swap-oob")
+
+    def test_bibliotheque_retour_du_navigateur(self):
+        """Même adresse, deux réponses : « Retour » ne doit jamais montrer les résultats seuls, sans la page."""
+        adresse = reverse("web:bibliotheque") + "?q=liber"
+        for entetes in ({}, {"HTTP_HX_REQUEST": "true"}):
+            self.assertIn("HX-Request", self.client.get(adresse, **entetes)["Vary"])
+        # Page que htmx n'a plus en mémoire : il la redemande avec cet en-tête, et il lui faut tout.
+        page = self.client.get(adresse, HTTP_HX_REQUEST="true", HTTP_HX_HISTORY_RESTORE_REQUEST="true")
+        self.assertTemplateUsed(page, "web/base.html")
+        self.assertContains(page, 'value="liber"')
+
+    def test_bibliotheque_filtres_replies_et_poses(self):
+        """Le panneau est replié : le bouton dit combien de filtres sont en place, et chacun se retire par un lien."""
+        adresse = reverse("web:bibliotheque")
+        page = self.client.get(adresse).content.decode()
+        self.assertRegex(page, r'<div class="panneau-filtres" id="panneau-filtres" hidden>')
+        self.assertNotIn("filtres-poses", page)
+        self.assertRegex(page, r'<span id="nb-filtres">\s*</span>')
+        for nom in ("q", "formation", "statut", "genre", "instrument", "tri", "mes_parties", "favoris"):
+            self.assertIn(f'name="{nom}"', page)
+        filtres = f"?q=afr&formation={self.harmonie.uuid}&statut=actuel&genre=&instrument=&tri=duree&mes_parties=1"
+        ecritures_repertoire(self.harmonie, self.oeuvre, self.camille)
+        page = self.client.get(adresse + filtres)
+        self.assertContains(page, "1 morceau trouvé · par durée")
+        self.assertRegex(page.content.decode(), r'(?s)<span id="nb-filtres">.*?>3<.*?</span>')
+        self.assertContains(page, f'href="{adresse}?q=afr&amp;tri=duree&amp;mes_parties=1"')  # sans la formation ni son statut
+        self.assertContains(page, f'href="{adresse}?q=afr&amp;formation={self.harmonie.uuid}&amp;tri=duree&amp;mes_parties=1"')
+        self.assertContains(page, f'href="{adresse}?q=afr&amp;formation={self.harmonie.uuid}&amp;statut=actuel&amp;tri=duree"')
+
+    def test_bibliotheque_vignette_sans_page_tacet_et_favori(self):
+        Favori(utilisateur=self.camille, oeuvre=self.oeuvre).save()
+        creer_partie(self.oeuvre_sans, "Trompette", transposition="sib")
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.oeuvre_sans, partie=None).save()
+        creer_oeuvre("La Balançoire")
+        page = self.client.get(reverse("web:bibliotheque"))
+        self.assertContains(page, '<a class="miniature" href="' + reverse("web:oeuvre", args=[self.oeuvre.uuid]))
+        # La page montrée est la sienne : son libellé n'est pas redit sous le titre, seul le compositeur y est.
+        self.assertNotContains(page, "Clarinette 1</span>")
+        self.assertContains(page, "etoile-page", count=1)
+        self.assertContains(page, '<a class="miniature tacet" href="' + reverse("web:oeuvre", args=[self.oeuvre_sans.uuid]))
+        self.assertContains(page, "Tacet · 1 partie")
+        self.assertContains(page, '<span class="article">La </span>Balançoire')
+        self.assertContains(page, '<a class="miniature sans-page"', count=1)
+        self.assertContains(page, "Pas encore de partie")
 
     def test_filtre_statut_toujours_present(self):
         """Le filtre « Statut au répertoire » existe toujours ; il est désactivé tant qu'aucune formation n'est choisie."""
@@ -107,11 +162,11 @@ class OuvertureDesPagesTests(Base):
         statut = re.search(r'<select name="statut"[^>]*>', page)
         self.assertIsNotNone(statut)
         self.assertIn("disabled", statut.group(0))
-        self.assertIn("Choisissez d'abord une formation", page)
+        self.assertIn('<option value="">Par formation</option>', page)
         page = self.client.get(reverse("web:bibliotheque"), {"formation": str(self.harmonie.uuid)}).content.decode()
         statut = re.search(r'<select name="statut"[^>]*>', page)
         self.assertNotIn("disabled", statut.group(0))
-        self.assertNotIn("Choisissez d'abord une formation", page)
+        self.assertNotIn("Par formation", page)
 
     def test_fiche_montre_ma_partie(self):
         page = self.client.get(reverse("web:oeuvre", args=[self.oeuvre.uuid]))
@@ -184,7 +239,8 @@ class FicheOeuvreTests(Base):
     def test_reordonner_les_parties(self):
         flute = creer_partie(self.oeuvre, "Flûte", ordre=5)
         page = self.client.get(self.adresse())
-        self.assertContains(page, 'value="deplacer_partie"', count=6)
+        # Dans le menu de chaque partie : rien avant la première, rien après la dernière.
+        self.assertContains(page, 'value="deplacer_partie"', count=4)
         self.assertEqual([p.pk for p in page.context["parties"]], [self.clarinette.pk, self.trompette.pk, flute.pk])
         # Monter la flûte : elle passe avant la trompette ; seules les parties déplacées sont réécrites.
         reponse = self.client.post(self.adresse(), {"action": "deplacer_partie", "partie": str(flute.uuid), "sens": "monter"})
@@ -334,7 +390,7 @@ class SetlistsTests(Base):
         page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
         self.assertContains(page, "Reprise au signe")
         self.assertContains(page, "Entracte")
-        self.assertContains(page, "Pas de partie")  # Libertango, pour les deux comptes
+        self.assertContains(page, "Pas de partie : vous, sacha<", count=1)  # Libertango : dit une fois pour les deux
         self.assertEqual(page.context["etat"]["duree_totale"], 300)
         self.assertContains(page, reverse("web:livret", args=[setlist.uuid, self.sacha.profil.uuid]))
         # La pause n'a pas de numéro : un pictogramme à la place (jamais un « . » seul).
@@ -342,6 +398,44 @@ class SetlistsTests(Base):
         self.assertContains(page, "#i-pause")
         self.assertNotContains(page, '<span class="numero">.</span>')
         self.assertNotContains(page, '<span class="numero"></span>')
+
+    def test_duree_cumulee_ecrite_aux_pauses(self):
+        """« 9 min 30 · 18 min 10 depuis le début » : sur la pause et le dernier morceau avant elle, pas ailleurs."""
+        ouverture, valse = creer_oeuvre("Ouverture", duree_secondes=520), creer_oeuvre("Valse", duree_secondes=570)
+
+        def morceau(oeuvre):
+            return {"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}
+
+        setlist = self.setlist([
+            {"type": "pause", "texte": "Accord"},  # rien n'a encore été joué
+            morceau(ouverture), morceau(valse), {"type": "pause", "texte": "Entracte"},
+            morceau(self.oeuvre), {"type": "texte", "texte": "Discours"}, morceau(self.oeuvre_sans), {"type": "pause", "texte": "Bis"},
+            morceau(ouverture),
+        ])
+        page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
+        self.assertEqual(
+            [ligne["depuis_le_debut"] for ligne in page.context["etat"]["elements"]],
+            [None, None, 1090, 1090, None, None, None, 1390, None],
+        )
+        self.assertContains(page, '<span class="nombre">9 min 30</span><span><span class="nombre">18 min 10</span> depuis le début</span>', count=1)
+        self.assertContains(page, "18 min 10</span> depuis le début", count=2)
+        self.assertContains(page, "23 min 10</span> depuis le début", count=1)
+        self.assertContains(page, "depuis le début", count=3)
+        # Un seul morceau avant la pause : sa durée suffit, seule la pause le redit.
+        page = self.client.get(reverse("web:setlist", args=[self.setlist().uuid]))
+        self.assertContains(page, "5 min</span> depuis le début", count=1)
+
+    def test_duree_cumulee_quand_une_duree_manque(self):
+        """3 min, un morceau sans durée, 4 min : « au moins 7 min », comme l'en-tête dit « 1 sans durée »."""
+        elements = [{"type": "oeuvre", "oeuvre": str(oeuvre.uuid)} for oeuvre in (
+            creer_oeuvre("Ouverture", duree_secondes=180), self.oeuvre_sans, creer_oeuvre("Valse", duree_secondes=240),
+        )]  # fmt: skip
+        pause = {"type": "pause", "texte": "Entracte"}
+        page = self.client.get(reverse("web:setlist", args=[self.setlist([elements[0], pause, *elements[1:], pause]).uuid]))
+        self.assertContains(page, '<span class="nombre">3 min</span> depuis le début', count=1)
+        self.assertNotContains(page, 'au moins <span class="nombre">3 min</span>')
+        self.assertContains(page, 'au moins <span class="nombre">7 min</span> depuis le début', count=2)
+        self.assertContains(page, "7 min, 1 sans durée")
 
     def test_lire_seulement_s_il_y_a_quelque_chose_a_montrer(self):
         """« Lire » sur une setlist vide ouvrait une page blanche ; le bouton suit la liste, sans recharger la page."""
@@ -474,7 +568,7 @@ class SetlistsTests(Base):
             reverse("web:setlist", args=[setlist.uuid]), {"action": "ajouter", "type": "oeuvre", "oeuvre": ""}, HTTP_HX_REQUEST="true"
         )
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn("Choisissez une œuvre", reponse.json()["message"])
+        self.assertIn("Choisissez un morceau", reponse.json()["message"])
 
     def test_dupliquer_une_setlist(self):
         setlist = self.setlist()
@@ -502,7 +596,7 @@ class SetlistsTests(Base):
         self.assertTrue(titre_de_copie("x" * 200).endswith(" (copie)"))
 
     def test_oeuvres_de_meme_titre_proposees_sans_confusion(self):
-        """Deux arrangements d'un même morceau : chaque proposition « Ajouter l'œuvre » est unique."""
+        """Deux arrangements d'un même morceau : chaque proposition « Ajouter un morceau » est unique."""
         harmonie = creer_oeuvre("Amazing Grace", compositeur="John Newton", arrangeur="F. Dupont")
         jazz = creer_oeuvre("Amazing Grace", compositeur="John Newton", arrangeur="F. Dupont")
         sans_arrangeur = creer_oeuvre("Amazing Grace", compositeur="John Newton")
@@ -518,7 +612,7 @@ class SetlistsTests(Base):
         # Dans la liste des morceaux aussi, l'arrangeur distingue les deux arrangements.
         setlist = self.setlist([{"type": "oeuvre", "oeuvre": str(harmonie.uuid)}, {"type": "oeuvre", "oeuvre": str(sans_arrangeur.uuid)}])
         elements = self.client.get(reverse("web:setlist", args=[setlist.uuid])).content.decode()
-        elements = elements[elements.index('id="elements"'):elements.index('id="titre-ajouter"')]
+        elements = elements[elements.index('id="elements"'):elements.index('id="choix-oeuvre"')]
         self.assertEqual(elements.count("arr. F. Dupont"), 1)
 
     def test_feuille_a4(self):
@@ -557,6 +651,47 @@ class SetlistsTests(Base):
         complete = self.client.get(adresse).content.decode()
         self.assertEqual(complete.count('id="bouton-fabriquer"'), 1)
         self.assertNotIn("hx-swap-oob", complete)
+
+
+class MoinsDeMotsTests(Base):
+    """Une ligne dit le strict nécessaire : « Clarinette 1 », et rien que l'alerte du haut dise déjà."""
+
+    def page(self, elements=None):
+        return self.client.get(reverse("web:setlist", args=[self.setlist(elements).uuid]))
+
+    def ligne(self, page, rang=0):
+        return page.context["etat"]["elements"][rang]
+
+    def test_partie_en_deux_mots(self):
+        self.assertEqual(self.ligne(self.page())["ma_partie"], "Clarinette\u00a01")
+        fiche = self.client.get(reverse("web:oeuvre", args=[self.oeuvre.uuid]))
+        self.assertContains(fiche, "Auto : Clarinette 1</option>")
+        self.assertContains(fiche, ">Clarinette en Si♭ 1</option>")  # à choisir, le nom entier
+
+    def test_aucune_partie_dite_une_seule_fois(self):
+        """Sacha n'a rien de toute la setlist : l'alerte du haut suffit. Il lui manque un morceau sur deux : sa ligne le dit."""
+        self.trompette.supprime = True
+        self.trompette.save()
+        page = self.page([{"type": "oeuvre", "oeuvre": str(self.oeuvre.uuid)}])
+        self.assertContains(page, "Pas de partie pour sacha")
+        self.assertEqual(self.ligne(page)["parties"], [])
+        creer_partie(self.oeuvre_sans, "Trompette", transposition="sib", pupitre="2")
+        page = self.page([{"type": "oeuvre", "oeuvre": str(o.uuid)} for o in (self.oeuvre, self.oeuvre_sans)])
+        self.assertEqual([p["qui"] for p in self.ligne(page)["parties"]], [[self.sacha]])
+
+    def test_arrangeur_seulement_entre_deux_memes_titres(self):
+        self.oeuvre.arrangeur = "Jean Martin"
+        self.oeuvre.save()
+        self.assertEqual(self.ligne(self.page())["arrangeur"], "")
+        creer_oeuvre("Africa", arrangeur="Une autre plume")
+        self.assertContains(self.page(), "arr. Jean Martin")
+
+    def test_fiche_ma_partie_d_abord(self):
+        self.client.force_login(self.sacha)
+        page = self.client.get(reverse("web:oeuvre", args=[self.oeuvre.uuid]))
+        self.assertEqual([bloc["compte"] for bloc in page.context["choix"]], [self.sacha, self.camille])
+        self.assertContains(page, ">Ma partie</h2>", count=1)
+        self.assertContains(page, ">Partie de camille</h2>", count=1)
 
 
 class DiversTests(Base):

@@ -20,7 +20,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.annotations.LocalFabriqueSaisie
@@ -196,7 +195,7 @@ class ZoomLecteurTest {
         compose.onNodeWithText("Annoter").performClick()
         attendre(hasTestTag("barre-annotations"))
         if (outil != null) {
-            compose.onNodeWithTag("outil-$outil").performScrollTo().performClick()
+            compose.onNodeWithTag("outil-$outil").performClick()
             compose.waitForIdle()
         }
     }
@@ -417,7 +416,7 @@ class ZoomLecteurTest {
         val centre = Offset(280f, 580f)
         val cible = Offset(230f, 560f)
         val trait = posee { glisser(cible, cible + Offset(60f, 0f)) }
-        compose.onNodeWithTag("outil-symbole").performScrollTo().performClick()
+        compose.onNodeWithTag("outil-symbole").performClick()
         compose.waitForIdle()
         val entier = posee { toucher(cible + Offset(0f, 60f)) }
         val nombre = annotations().size
@@ -429,12 +428,12 @@ class ZoomLecteurTest {
             assertEquals(entier.dessin[axe]!!.jsonPrimitive.double, agrandi.dessin[axe]!!.jsonPrimitive.double, 0.002)
         }
         // Texte : deux doigts n'ouvrent pas le formulaire.
-        compose.onNodeWithTag("outil-texte").performScrollTo().performClick()
+        compose.onNodeWithTag("outil-texte").performClick()
         pincer(centre, 1f, glisse = Offset(30f, 20f))
         assertNull(service.demande.value)
         pincer(centre, 1f, glisse = Offset(-30f, -20f))
         // Gomme : la pince passe sur le trait sans l'effacer, un doigt l'efface.
-        compose.onNodeWithTag("outil-gomme").performScrollTo().performClick()
+        compose.onNodeWithTag("outil-gomme").performClick()
         pincer(agrandi(cible + Offset(30f, 0f), centre, 2f) + Offset(45f, 45f), 1f, glisse = Offset(0f, 12f))
         compose.waitForIdle()
         assertTrue(annotations().any { it.uuid == trait.uuid })

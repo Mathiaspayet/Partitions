@@ -14,7 +14,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import corbeille, droits, fiches, historique, taches
-from bibliotheque.models import ChoixPartie, Ensemble, Favori, MorceauArchive, Oeuvre, Pupitre, Repertoire
+from bibliotheque.models import ChoixPartie, Ensemble, Favori, MorceauArchive, Oeuvre, Pupitre, Repertoire, Setlist
+from bibliotheque.setlists import enregistrer_setlist
 
 
 class EcritureRefusee(ValueError):
@@ -144,7 +145,7 @@ def archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web"):
             if not (
                 Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
             ):
-                raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
+                raise EcritureRefusee("Cette formation ou ce morceau est à la corbeille : restaurez-le d'abord.")
             objet = existant or MorceauArchive(utilisateur=utilisateur, ensemble=ensemble, oeuvre=oeuvre)
             _reactiver(objet)
             objet.save()
@@ -181,7 +182,7 @@ def mettre_au_repertoire(ensemble, oeuvre, statut, *, par, via="web"):
         if not (
             Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
         ):
-            raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
+            raise EcritureRefusee("Cette formation ou ce morceau est à la corbeille : restaurez-le d'abord.")
         ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=oeuvre).first()
         if ligne is not None:
             modifier(
@@ -225,6 +226,39 @@ def retirer_du_repertoire(ligne, *, par, via="web"):
             via=via,
             resume=f"« {ligne.oeuvre.titre} » retirée du répertoire de « {ligne.ensemble.nom} ».",
         )
+
+
+def _setlist_a_ecrire(setlist, par):
+    """La setlist relue dans la transaction qui l'écrit : ce qu'une tablette, Claude ou un autre toucher vient d'y changer reste."""
+    setlist = Setlist.objets_actifs.filter(pk=setlist.pk).first()
+    if setlist is None:
+        raise EcritureRefusee("Cette setlist vient d'être mise à la corbeille : choisissez-en une autre.")
+    droits.verifier_setlist(par, setlist)
+    if setlist.deposee_par_id:  # l'écrire la confirmerait (§4.7), sans que personne l'ait relue
+        raise EcritureRefusee(f"« {setlist.titre} » est à confirmer après une restauration du NAS : ouvrez-la d'abord.")
+    return setlist
+
+
+def ajouter_a_la_setlist(setlist, oeuvre, *, par, via="web"):
+    """Met ce morceau à la fin de la setlist et renvoie la clé de son élément (de quoi annuler)."""
+    with transaction.atomic():
+        setlist = _setlist_a_ecrire(setlist, par)
+        elements = list(setlist.elements or [])
+        if any(element.get("oeuvre") == str(oeuvre.uuid) for element in elements):  # deux touchers, ou ajouté ailleurs
+            raise EcritureRefusee(f"« {oeuvre.titre} » est déjà dans « {setlist.titre} ». Pour l'y mettre deux fois, ouvrez la setlist.")
+        elements.append({"type": "oeuvre", "oeuvre": str(oeuvre.uuid)})
+        setlist = enregistrer_setlist({"uuid": str(setlist.uuid), "elements": elements}, par=par, via=via)
+    return setlist.elements[-1]["cle"]
+
+
+def retirer_de_la_setlist(setlist, oeuvre, cle, *, par, via="web"):
+    """Annule un ajout : retire cet élément-là, s'il est encore dans la setlist et si c'est bien ce morceau."""
+    with transaction.atomic():
+        setlist = _setlist_a_ecrire(setlist, par)
+        elements = list(setlist.elements or [])
+        restants = [e for e in elements if (e["cle"], e.get("oeuvre")) != (cle, str(oeuvre.uuid))]
+        if len(restants) < len(elements):
+            enregistrer_setlist({"uuid": str(setlist.uuid), "elements": restants}, par=par, via=via)
 
 
 def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle="", pupitre="", principal=False, par, via="web"):

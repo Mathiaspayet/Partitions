@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une gomme posée sur sa ligne. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M7.6 20L3.9 16.3a2 2 0 0 1 0 -2.8L13.3 4.1a2 2 0 0 1 2.8 0l4.4 4.4a2 2 0 0 1 0 2.8L11.8 20 M8.2 9.2l7.2 7.2 M7.6 20H20" />
+</vector>

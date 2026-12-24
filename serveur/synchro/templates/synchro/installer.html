@@ -1,102 +1,71 @@
 {% extends "web/base.html" %}
 {% load static synchro_affichage %}
 {% block titre %}Installer l'appli{% endblock %}
-{% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}"><link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li><a href="{% url 'synchro:tablettes' %}">Tablettes</a></li>
   <li><span aria-current="page">Installer l'appli</span></li>
 </ol></nav>
-<div class="entete-page">
-  <div>
-    <h1>Installer l'appli Partitions</h1>
-    <p class="sous-titre">Pour les tablettes, liseuses et téléphones Android. Ensuite, quand l'appareil est relié au NAS, les mises à jour arrivent toutes seules.</p>
-  </div>
-</div>
+<div class="entete-page"><h1>Installer l'appli</h1></div>
 
 {% if not apk %}
-<div class="alerte attention section">
-  {% icone "attention" %}
-  <div>
-    <p class="sans-marge"><strong>L'appli n'est pas encore disponible sur ce NAS.</strong></p>
-    <p class="sans-marge">Elle est ajoutée à chaque nouvelle version du serveur, qui arrive toute seule par la mise à jour
-      automatique. Attendez la prochaine mise à jour, puis rechargez cette page.</p>
-  </div>
-</div>
+<div class="alerte attention section">{% icone "attention" %}
+  <p><strong>L'appli n'est pas encore disponible sur ce NAS.</strong> Elle arrive avec la prochaine mise à jour : rechargez cette page plus tard.</p></div>
 {% endif %}
 
-<div class="grille deux section">
-  <section class="carte" aria-labelledby="titre-installation">
-    <h2 id="titre-installation">Sur la tablette ou le téléphone</h2>
-    <ol class="etapes">
-      <li>
-        <span class="repere" aria-hidden="true">1</span>
-        <div class="principal">
-          <span class="titre">Ouvrir la page de téléchargement</span>
-          <span class="meta">{% if qr %}Scannez le QR code de cette page avec l'appareil photo, ou tapez l'adresse écrite dessous dans le navigateur.{% else %}Tapez l'adresse du NAS dans le navigateur, puis ouvrez la page Tablettes.{% endif %}</span>
-        </div>
-      </li>
-      <li>
-        <span class="repere" aria-hidden="true">2</span>
-        <div class="principal">
-          <span class="titre">Toucher « Télécharger l'appli »</span>
-          <span class="meta">Avec le QR code, la page s'ouvre sans se connecter au site.</span>
-        </div>
-      </li>
-      <li>
-        <span class="repere" aria-hidden="true">3</span>
-        <div class="principal">
-          <span class="titre">Ouvrir le fichier téléchargé</span>
-          <span class="meta">Android demande d'autoriser l'installation depuis le navigateur («&nbsp;sources inconnues&nbsp;») : acceptez, une seule fois.</span>
-        </div>
-      </li>
-      <li>
-        <span class="repere" aria-hidden="true">4</span>
-        <div class="principal">
-          <a class="titre" href="{% url 'synchro:ajouter_tablette' %}">Relier l'appareil au NAS</a>
-          <span class="meta">Ouvrez Partitions, puis affichez un code depuis « Ajouter une tablette ou un téléphone ».</span>
-        </div>
-      </li>
-    </ol>
-    {% if apk %}
-    <a class="bouton large marge-haut" href="{% url 'synchro:telecharger_appli' %}" download>{% icone "telecharger" %}Télécharger l'appli ({{ apk.taille|taille_lisible }})</a>
-    <p class="petit discret">Version {{ apk.version_nom }} (n° {{ apk.version_code }}).
-      Empreinte SHA-256 : <code class="empreinte">{{ apk.sha256 }}</code></p>
-    {% endif %}
-  </section>
-
+<div class="grille deux">
   <section class="carte centre" aria-labelledby="titre-qr-page">
-    <h2 id="titre-qr-page">QR code de téléchargement</h2>
+    <h2 id="titre-qr-page">Scanner le QR code</h2>
     {% if qr %}
-    {% if adresse_distante %}<p class="discret">Il marche à la maison comme ailleurs (4G, autre Wi-Fi).</p>
-    {% else %}<p class="discret">L'appareil doit être à la maison, sur le même Wi-Fi que le NAS.</p>{% endif %}
+    <p class="discret">{% if adresse_distante %}Avec l'appareil photo, à la maison comme ailleurs.{% else %}Avec l'appareil photo, à la maison, sur le même Wi-Fi que le NAS.{% endif %}</p>
     <div class="qr">{{ qr }}</div>
-    {% if lien_expire_le %}<p class="petit discret">Valable jusqu'à {{ lien_expire_le|time:"H \h i" }} (30 minutes). Il n'ouvre que le téléchargement
-      de l'appli, rien d'autre du site. Rechargez cette page pour en afficher un nouveau.</p>{% endif %}
-    <div class="adresses-a-taper">
-      <h3>Ou taper l'adresse</h3>
-      <dl class="saisie">
-        {% if adresse_maison %}<div>
-          <dt>À la maison (sans se connecter)</dt>
-          <dd><code>{{ adresse_maison|adresse_coupable }}</code></dd>
-        </div>{% endif %}
-        {% if adresse_distante %}<div>
-          <dt>Ailleurs (avec votre identifiant habituel)</dt>
-          <dd><code>{{ adresse_distante|adresse_coupable }}</code></dd>
-        </div>{% endif %}
-      </dl>
-    </div>
+    {% if lien_expire_le %}<p class="petit discret">Valable jusqu'à {{ lien_expire_le|time:"H \h i" }}</p>{% endif %}
     {% if qr_maison %}
     <details class="aide-repliable">
-      <summary>À la maison, le QR code n'ouvre rien ?</summary>
-      <p>Certaines box ne savent pas revenir vers le NAS par l'adresse extérieure. Scannez plutôt celui-ci : il donne
-        l'adresse de la maison.</p>
+      <summary>Il n'ouvre rien à la maison ?</summary>
+      <p>Certaines box bloquent l'adresse extérieure. Scannez celui-ci :</p>
       <div class="qr">{{ qr_maison }}</div>
     </details>
     {% endif %}
     {% else %}
-    <p class="discret">Aucune adresse du NAS n'est enregistrée : tapez l'adresse à la main dans le navigateur de l'appareil.</p>
+    <p class="discret">Aucune adresse du NAS n'est enregistrée : tapez-la dans le navigateur de l'appareil.</p>
     {% endif %}
   </section>
+
+  <div class="pile">
+    <section class="carte" aria-label="Ensuite">
+      <ol class="etapes">
+        <li><span class="repere" aria-hidden="true">1</span><div class="principal"><span class="titre">Télécharger, puis ouvrir le fichier</span>
+          <span class="meta">Android demande une autorisation : acceptez.</span></div></li>
+        <li><span class="repere" aria-hidden="true">2</span><div class="principal"><a class="titre" href="{% url 'synchro:ajouter_tablette' %}">Relier l'appareil</a>
+          <span class="meta">Ensuite, les mises à jour arrivent toutes seules.</span></div></li>
+      </ol>
+    </section>
+    {% if adresse_maison or adresse_distante %}
+    <section class="carte" aria-labelledby="titre-adresse">
+      <h2 id="titre-adresse">Ou taper l'adresse</h2>
+      <dl class="saisie">
+        {% if adresse_maison %}<div>
+          <dt>À la maison</dt>
+          <dd><code>{{ adresse_maison|adresse_coupable }}</code></dd>
+        </div>{% endif %}
+        {% if adresse_distante %}<div>
+          <dt>Ailleurs, en se connectant</dt>
+          <dd><code>{{ adresse_distante|adresse_coupable }}</code></dd>
+        </div>{% endif %}
+      </dl>
+    </section>
+    {% endif %}
+    {% if apk %}
+    <div class="lot">
+      <a class="entree" href="{% url 'synchro:telecharger_appli' %}" download>{% icone "telecharger" %}<span class="texte"><span class="titre">Télécharger ici</span><span class="valeur">{{ apk.taille|taille_lisible }}</span></span></a>
+      <details class="depliable">
+        <summary class="entree">{% icone "info" %}<span class="texte"><span class="titre">Version</span><span class="valeur">{{ apk.version_nom }} (n° {{ apk.version_code }})</span></span>{% icone "chevron_bas" %}</summary>
+        <p class="detail">Empreinte SHA-256 <code class="empreinte">{{ apk.sha256 }}</code></p>
+      </details>
+    </div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

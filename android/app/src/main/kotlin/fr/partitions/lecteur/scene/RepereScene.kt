@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.LocalConteneur
@@ -46,7 +45,7 @@ fun RepereScene(navigateur: Navigateur? = null, modifier: Modifier = Modifier) {
     val gardee = conteneur.scene.place.collectAsStateWithLifecycle().value
     if (!enScene || gardee == null) return
     val n = LocalNuancier.current
-    Surface(color = n.accentFond, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth().testTag("repere-scene")) {
+    Surface(color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth().testTag("repere-scene")) {
         Column {
             Row(
                 Modifier.padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
@@ -55,8 +54,8 @@ fun RepereScene(navigateur: Navigateur? = null, modifier: Modifier = Modifier) {
             ) {
                 BoutonQuitterScene()
                 Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.scene_repere_titre), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(R.string.scene_repere_explication), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.scene_repere_titre), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.scene_repere_explication), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val p = gardee.place
                     if (navigateur != null && p != null) {
                         BoutonPrincipal(

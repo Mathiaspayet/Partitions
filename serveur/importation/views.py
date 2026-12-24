@@ -99,7 +99,7 @@ def titre_import(imp, compte):
         return services.nom_affiche(imp)
     if len(oeuvres) > 1:
         autres = len(oeuvres) - 1
-        return f"{titres[0]} et {autres} autre{'s' if autres > 1 else ''} œuvre{'s' if autres > 1 else ''}"
+        return f"{titres[0]} et {autres} autre{'s' if autres > 1 else ''} morceau{'x' if autres > 1 else ''}"
     return titres[0]
 
 
@@ -254,7 +254,7 @@ def liste(request):
 @require_GET
 def sections(request):
     """Le contenu de la liste seul, rechargé par htmx toutes les 3 s pendant une analyse."""
-    return render(request, "importation/_sections.html", _sections(request.user))
+    return render(request, "importation/_sections.html", {**_sections(request.user), "partiel": True})
 
 
 # ---------------------------------------------------------------------------

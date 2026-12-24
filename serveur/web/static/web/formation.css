@@ -1,0 +1,644 @@
+/*
+ * Page d'une formation (web:ensemble), après partitions.css et pages.css : la bande du haut, les morceaux en vignettes ou
+ * en liste, le menu d'un morceau. « .bande-page », « .quoi » et « .recherche », communs avec la bibliothèque, sont dans
+ * pages.css. La couleur de la formation est posée sur <main> et sur l'en-tête (detail.html) : ici, --accent suffit.
+ */
+
+/* 1. La bande : formation, recherche, instruments, affichage, gestion ------------------------- */
+
+/* La place manque : la recherche se resserre d'abord, puis le nom passe à la ligne ; il n'est abrégé qu'ensuite. */
+.bande-formation .recherche { flex: 1 1 10rem; min-width: 10rem; max-width: 21.25rem; }
+.bande-formation .quoi { flex: 0 1 auto; min-width: 0; }
+.bande-formation .quoi h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bande-formation .quoi p { width: auto; min-width: 0; }
+.bande-formation .quoi p a { position: relative; z-index: 1; color: inherit; text-decoration: none; }
+.bande-formation .quoi p a:hover { color: var(--accent); text-decoration: underline; }
+.bande-formation .quoi p a::after { content: ""; position: absolute; inset: -0.25rem -0.4rem -1.25rem; }
+/* La croix qui efface n'a rien à effacer : sa place va au texte d'invite. */
+.bande-formation .recherche input:placeholder-shown::-webkit-search-cancel-button { display: none; }
+
+.choix-formation > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: fit-content;
+  max-width: 100%;
+}
+.choix-formation > summary::after { content: ""; position: absolute; inset: -0.45rem 0; } /* 44 px ; « archivés », dessous, passe devant */
+.choix-formation > summary .icone { flex: none; margin-top: 0.2rem; color: var(--encre-2); stroke-width: 2.25; }
+.choix-formation > .deroulant-panneau {
+  top: calc(100% + 1.75rem); /* sous la bande */
+  right: auto;
+  left: -0.5rem;
+  width: max-content;
+  min-width: 18rem;
+  max-width: min(26rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 9rem);
+  overflow-y: auto;
+}
+.choix-formation .deroulant-panneau a { min-height: 3rem; padding: 0.3rem 0.6rem; line-height: 1.3; }
+.choix-formation .deroulant-panneau a[aria-current="page"] { font-weight: 600; }
+.choix-formation .deroulant-panneau a > .icone { margin: 0 0.4rem; }
+.choix-formation .deroulant-panneau a[aria-current="page"] > .icone { margin-left: auto; color: var(--accent); }
+.choix-formation .deroulant-panneau .nom { min-width: 0; overflow-wrap: anywhere; }
+.choix-formation .deroulant-panneau small { display: block; color: var(--encre-2); font-size: 0.875rem; font-weight: 450; }
+.choix-formation .gerer-telephone { display: none; } /* sur un grand écran, il a son bouton */
+
+.choix-instruments { flex: none; }
+.choix-instruments select {
+  width: auto;
+  max-width: 11rem;
+  padding-inline: 0.9rem 2.1rem;
+  background-position: right 0.6rem center;
+  font-size: 1rem; /* 16 px au moins : en dessous, un iPhone agrandit la page quand on y touche */
+  font-weight: 600;
+  field-sizing: content; /* large comme le choix en cours, pas comme le plus long */
+}
+.choix-instruments select:not(:focus):hover { border-color: var(--ligne-forte); }
+.choix-instruments option { font-weight: 450; }
+.affichage { flex: none; }
+
+/* iPad debout : un seul bouton pour l'affichage (l'autre), « Gérer » sans son mot ; la place va au nom et à la recherche.
+   Il est aussi, en toutes lettres, dans le menu de la formation. Téléphone : seulement là. */
+@media (max-width: 62.5em) {
+  .affichage { padding: 0; }
+  .affichage > a { min-width: var(--commande); color: var(--encre); }
+  .affichage > a[aria-current] { display: none; }
+  .bande-page .gerer-formation { width: var(--commande); padding: 0; }
+  .gerer-formation .mot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .choix-formation .gerer-telephone { display: flex; }
+}
+@media (max-width: 47.9375em) {
+  .gerer-formation { display: none; }
+}
+/* Entre un téléphone et un iPad debout : la formation sur un rang, le reste dessous. */
+@media (min-width: 37.5625em) and (max-width: 47.9375em) {
+  .bande-formation { flex-wrap: wrap; }
+  .bande-formation .quoi { flex: 0 0 100%; }
+  .bande-formation .recherche { flex: 1 1 12rem; max-width: none; margin-left: 0; }
+}
+@media (max-width: 37.5em) {
+  .mon-pupitre { display: none; }
+  .bande-formation .quoi h1 { -webkit-line-clamp: 2; line-clamp: 2; }
+  .bande-formation .recherche { min-width: 0; max-width: none; margin-left: 0; }
+  .bande-formation .recherche:last-of-type:not(:has(~ .choix-instruments)) { grid-column: 1 / -1; }
+  .choix-instruments { grid-row: 2; }
+  .choix-instruments select { max-width: min(11.5rem, 47vw); padding-inline: 0.8rem 1.9rem; }
+  .affichage { grid-row: 1; grid-column: 2; justify-self: end; background: none; }
+  .affichage > a { min-width: var(--cible); margin-right: -0.6rem; }
+  .bande-formation noscript { grid-row: 2; } /* « OK », pour changer d'instrument sans JavaScript */
+  /* Des coins ronds, au bord de l'écran. */
+  .morceaux-archives { clip-path: inset(0 calc(-1 * var(--marge)) -100vmax round var(--rayon-feuille) var(--rayon-feuille) 0 0); }
+}
+/* Toute la bande reste à l'écran, sauf s'il est trop bas (clavier ouvert, petit téléphone couché) : la recherche seule. */
+@media (max-width: 37.5em) and (min-height: 30em) {
+  .bande-formation { top: 0; }
+}
+
+/* 2. Un morceau --------------------------------------------------------------------------------- */
+
+/* Sans cela, Chrome « suit » un morceau remplacé par htmx et la page saute tout en bas de la liste. */
+#repertoire { overflow-anchor: none; }
+.sous-bande > .alerte { margin-bottom: 1.25rem; }
+@media (min-width: 37.5625em) {
+  .sous-bande > .alerte:has(> .invitation) { align-items: center; }
+}
+.sous-bande > .gestion { margin-top: 2.5rem; }
+
+.morceaux { margin: 0; padding: 0; list-style: none; }
+:is(.en-liste, .en-vignettes) { --marge-partie: calc((max(var(--cible), var(--haut-partie)) - var(--haut-partie)) / 2); } /* de la cible d'une partie à son dessin */
+.morceau { position: relative; min-width: 0; }
+.morceau,
+#archives,
+#gestion,
+#gestion-repertoire,
+#membres { scroll-margin-top: 6rem; } /* sous la bande */
+@media (max-width: 47.9375em) {
+  .morceau,
+  #archives,
+  #gestion,
+  #gestion-repertoire,
+  #membres { scroll-margin-top: 8.5rem; }
+}
+/* Le haut de la page (.apercu, pages.css), à la taille de la tuile. */
+:is(.morceau, .actions-morceau) .apercu { width: auto; border-radius: var(--rayon-vignette); }
+.morceau .titre {
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.004em;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.titre .article { font-weight: 450; }
+.morceau .titre::after { content: ""; position: absolute; inset: 0; } /* tout le morceau ouvre ma partie */
+.morceau .titre:focus-visible { outline: 0; }
+.morceau .titre:focus-visible::after { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--rayon-vignette); }
+.ligne-titre { display: block; color: var(--encre); line-height: 1.25; text-wrap: balance; } /* pas de « 1 » seul sur la seconde ligne */
+.morceau .meta {
+  display: block;
+  overflow: hidden;
+  color: var(--encre-2);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.morceau .meta > * + *::before { content: " · "; color: var(--encre-2); font-weight: 450; }
+.meta .mienne { color: var(--accent); font-weight: 600; }
+.meta .manque { color: var(--attention); font-weight: 550; }
+.meta .statut { color: var(--encre); font-weight: 550; }
+.morceau mark { border-radius: 0.2em; background: var(--surligneur); box-shadow: 0 0 0 1px var(--surligneur); color: inherit; }
+.points,
+.partie,
+.toutes { position: relative; z-index: 1; text-decoration: none; }
+.points {
+  display: grid;
+  place-items: center;
+  width: var(--cible);
+  height: var(--cible);
+  border-radius: 50%;
+  color: var(--encre-3);
+}
+@media (hover: hover) {
+  .points:hover { background: var(--surface-2); color: var(--encre); }
+}
+
+/* Une autre partie : la cible fait 44 px de haut, le dessin (son premier élément) --haut-partie. */
+.partie { display: flex; align-items: center; min-width: var(--cible); height: 100%; }
+.partie > span:first-child {
+  flex: 1;
+  overflow: hidden;
+  padding: 0 0.5rem;
+  border-radius: var(--rayon-partie);
+  background: var(--partie-fond);
+  color: var(--partie-texte);
+  font-size: var(--texte-partie);
+  font-weight: 550;
+  line-height: var(--haut-partie);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: box-shadow var(--transition);
+}
+@media (hover: hover) {
+  .partie:hover > span:first-child { box-shadow: inset 0 0 0 1.5px var(--accent); }
+}
+.partie:focus-visible { outline-offset: -3px; }
+.autres { height: max(var(--cible), var(--haut-partie)); }
+/* Une seule partie tient à côté de « +n », et encore : son nom est abrégé (formation.mjs). */
+.morceau .autres.seule { flex-wrap: nowrap; }
+.morceau .autres.seule .plus { flex-shrink: 0; }
+
+.morceau:is(.archive, .tacet) .apercu { background: var(--surface); box-shadow: var(--page-ombre); }
+:is(.archive, .tacet, .sans-partie) .apercu img { opacity: 0.38; }
+:is(.archive, .tacet) .ligne-titre { color: var(--encre-2); }
+:is(.archive, .tacet) .titre { font-weight: 500; }
+
+/* Archivés : la même grille, ou la même liste, dans une zone plus sombre : d'un bord à l'autre de l'écran, et jusqu'en bas
+   de la page, la gestion posée dessus. Peinte hors de la boîte (border-image) : la page ne s'allonge ni ne s'élargit. */
+.morceaux-archives {
+  margin-top: 1.75rem;
+  padding-top: 0.75rem;
+  border-image: linear-gradient(var(--fond-archives) 0 0) fill 0 / 0 / 0 100vmax 100vmax;
+}
+.sous-bande > .gestion,
+.pied-site { position: relative; } /* devant cette zone */
+.titre-archives {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.7rem 0 0.9rem;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+.titre-archives > * { color: var(--encre-2); font-size: 0.9375rem; letter-spacing: 0; }
+.titre-archives small { margin-left: auto; font-weight: 450; }
+.tout-archive { margin: 1rem 0; }
+.aucun-morceau { padding: 2.75rem 1.5rem; color: var(--encre-2); text-align: center; overflow-wrap: anywhere; }
+.aucun-morceau strong { display: block; margin-bottom: 0.2rem; color: var(--encre); font-size: 1.0625rem; font-weight: 600; }
+
+/* 3. En liste ----------------------------------------------------------------------------------- */
+
+.en-liste { --large: 92px; --haut: 54px; --haut-partie: 2.125rem; --texte-partie: 0.875rem; }
+.en-liste .morceau {
+  display: grid;
+  grid-template-columns: var(--large) minmax(0, 1fr) var(--cible);
+  column-gap: 0.9rem;
+  align-items: center;
+  min-height: 4rem;
+  padding: 5px 0;
+  border-radius: var(--rayon-petit);
+}
+.en-liste .apercu { width: var(--large); height: var(--haut); }
+/* L'étoile suit le dernier mot, sans jamais partir seule à la ligne : sa place est gardée à droite. */
+.en-liste .morceau[data-favori] .ligne-titre { padding-right: 1.4rem; }
+.en-liste .etoile-page {
+  position: static;
+  display: inline-block;
+  width: auto;
+  height: auto;
+  margin: 0 -1.4rem 0 0.3rem;
+  background: none;
+  box-shadow: none;
+}
+.en-liste .etoile-page .icone { display: inline; width: 1rem; height: 1rem; vertical-align: -0.12em; }
+@media (hover: hover) {
+  .en-liste .morceau:hover .ligne-titre { color: var(--accent); }
+  .en-liste .morceau:hover .apercu { box-shadow: var(--page-ombre), 0 0 0 1.5px var(--accent); }
+}
+/* Chaque morceau n'a qu'une partie à montrer : autant de colonnes que l'écran en porte. */
+.en-liste:not(.a-parties) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  column-gap: 1.75rem;
+}
+.en-liste .partie { padding: 0 2px; }
+.toutes {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  min-height: var(--cible);
+  color: var(--encre-2);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.toutes:hover { color: var(--accent); text-decoration: underline; }
+.toutes .icone { width: 1rem; height: 1rem; }
+
+/* Écran large : une ligne par morceau, une colonne par instrument, la même d'un morceau à l'autre (web.repertoire). */
+@media (min-width: 45.0625em) {
+  .en-liste.a-parties .morceau { grid-template-columns: var(--large) minmax(0, 1fr) auto var(--cible); }
+  .en-liste .autres { display: grid; grid-column: 3; grid-template-columns: var(--colonnes); }
+  .en-liste .autres > .partie { grid-row: 1; grid-column: var(--case); min-width: 0; }
+  .en-liste .partie:not(.etroit) { display: none; }
+  .en-liste .points { grid-column: -2; }
+  .en-liste .toutes { display: none; }
+}
+@media (min-width: 68.8125em) {
+  .en-liste.a-parties .morceau { grid-template-columns: var(--large) minmax(12rem, 21rem) auto minmax(5.5rem, 1fr) var(--cible); }
+  .en-liste.a-parties .morceau:not(.multi) .principal { grid-column: 2 / 4; }
+  .en-liste.a-parties .morceau:not([hidden]) ~ .morceau::before { /* un filet, pour suivre la ligne des yeux jusqu'au bout */
+    content: "";
+    position: absolute;
+    inset: -0.5px 0 auto calc(var(--large) + 0.9rem);
+    border-top: 1px solid var(--ligne);
+  }
+  .en-liste .toutes { display: flex; grid-column: 4; }
+}
+@media (min-width: 81.25em) {
+  .en-liste .autres { grid-template-columns: var(--colonnes-large); }
+  .en-liste .partie.large { display: flex; }
+  .en-liste .partie:not(.large) { display: none; }
+}
+/* Téléphone : ma partie et le compositeur, puis les autres parties sur un seul rang ; ce qui ne tient pas passe derrière
+   « +n » (formation.mjs). */
+@media (max-width: 45em) {
+  .en-liste { --large: 80px; --haut: 52px; --haut-partie: 2rem; --texte-partie: 0.8125rem; }
+  .en-liste .morceau { column-gap: 0.75rem; min-height: 3.75rem; padding: 4px 0; }
+  .en-liste .points { justify-self: end; margin-right: -0.75rem; }
+  .en-liste .toutes { display: none; }
+  .en-liste .multi {
+    grid-template-rows: auto auto;
+    row-gap: 0;
+    padding: 6px 0;
+  }
+  .en-liste .multi .apercu { grid-row: 1 / 3; align-self: start; height: 78px; }
+  .en-liste .multi .principal { align-self: start; min-height: 2.25rem; }
+  .en-liste .multi .points { align-self: start; margin-top: -4px; }
+  .en-liste .autres {
+    display: flex;
+    grid-row: 2;
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+    margin: calc(3px - var(--marge-partie)) 0 calc(-3px - var(--marge-partie)) -2px;
+    overflow: hidden;
+  }
+  .en-liste .partie.hors,
+  .en-liste .variante,
+  .en-liste .plus:not(.mesure) { display: none; }
+}
+/* Sans JavaScript, rien ne les range derrière « +n » : elles passent à la ligne. */
+@media (scripting: none) and (max-width: 45em) {
+  .en-liste .autres { height: auto; }
+  .en-liste .partie { height: var(--cible); }
+  .en-liste .variante { display: flex; }
+}
+
+/* 4. En vignettes : l'affichage d'habitude -------------------------------------------------------- */
+
+/* Une tuile : le haut de la page, jamais entamé ; les autres parties dessous ; le titre, puis « ⋮ » à sa droite. */
+.en-vignettes {
+  --tuile: 10rem;             /* largeur au moins : autant de colonnes que l'écran en porte */
+  --proportions: 1.37;        /* de l'image */
+  --corps: 0.9375rem;         /* du titre */
+  --petit-corps: 0.84375rem;  /* du compositeur */
+  --rang: 1.25rem;            /* une ligne de la légende : elle en a deux, à toute taille de texte */
+  --haut-legende: 0.5rem;
+  --ecart: 1.375rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tuile), 1fr));
+  gap: var(--ecart);
+}
+.en-vignettes.a-parties {
+  --tuile: 14.25rem;
+  --proportions: 1.65;
+  --corps: 0.96875rem;
+  --haut-partie: 2.5rem;
+  --texte-partie: 0.875rem;
+  --pile: 4px;                /* ce qui dépasse de chaque feuille derrière */
+  --retrait: 7px;
+  --ecart: 1.75rem 1.375rem;
+  padding-top: calc(2 * var(--pile));
+}
+/* Peu de morceaux : moins de colonnes, on en voit davantage de chacun, et tout tient à l'écran. */
+.en-vignettes.peu { --proportions: 1.35; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.en-vignettes .morceau {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  isolation: isolate;
+}
+.en-vignettes .morceau > * { grid-column: 1; }
+.en-vignettes .morceau .apercu { grid-row: 1; aspect-ratio: var(--proportions); transition: box-shadow var(--transition); }
+.en-vignettes .principal {
+  display: flex;
+  flex-flow: column wrap;
+  align-content: start;
+  grid-row: 3;
+  height: calc(2 * var(--rang));
+  margin-top: var(--haut-legende);
+  overflow: hidden;
+}
+/* Un titre sur deux lignes prend celle du compositeur (qui passe dans une seconde colonne, hors de la tuile) : il reste
+   dans la liste et la fiche. */
+.en-vignettes .principal > * { width: 100%; }
+.en-vignettes .ligne-titre {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  padding-right: 1.1rem; /* « ⋮ » */
+  overflow: hidden;
+  font-size: var(--corps); /* celle du titre : à 16 px, les lignes descendaient et le bas d'un « g » était rogné */
+  line-height: var(--rang);
+  text-wrap: wrap;
+}
+.en-vignettes .titre { font-size: var(--corps); }
+.en-vignettes .meta { margin-top: -3px; font-size: var(--petit-corps); line-height: var(--rang); }
+@media (hover: hover) {
+  .en-vignettes .morceau:hover .apercu { box-shadow: var(--page-ombre), 0 0 0 1.5px var(--accent); }
+  .en-vignettes .morceau:hover .ligne-titre { color: var(--accent); }
+}
+
+/* « ⋮ » : petit à l'œil, sur la première ligne du titre ; 44 px au doigt, vers le bas : les autres parties sont au-dessus. */
+.en-vignettes .points {
+  grid-row: 3;
+  align-self: start;
+  justify-self: end;
+  place-items: start center;
+  margin-right: -0.75rem;
+  padding-top: calc(var(--haut-legende) + (var(--rang) - 1.125rem) / 2);
+}
+.en-vignettes .points .icone { width: 1.125rem; height: 1.125rem; }
+.en-vignettes .points:hover { background: none; }
+
+/* D'autres parties : la page est la première d'une pile, et elles s'ouvrent dessous. Une seule rangée : ce qui n'y tient
+   pas passe derrière « +n » (formation.mjs). */
+.en-vignettes .multi { --haut-legende: calc(0.5625rem - var(--marge-partie)); }
+.en-vignettes .multi::before,
+.en-vignettes .multi::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  height: 1rem;
+  border-radius: var(--rayon-vignette) var(--rayon-vignette) 0 0;
+  box-shadow: 0 0 0 0.75px var(--page-filet);
+}
+.en-vignettes .multi::before { top: calc(-1 * var(--pile)); right: var(--retrait); left: var(--retrait); background: var(--page-pile-1); }
+.en-vignettes .multi::after {
+  top: calc(-2 * var(--pile));
+  right: calc(2 * var(--retrait));
+  left: calc(2 * var(--retrait));
+  z-index: -2;
+  background: var(--page-pile-2);
+}
+.en-vignettes .autres {
+  position: relative;
+  z-index: 1; /* devant le titre, dont la cible couvre toute la vignette */
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  grid-row: 2;
+  margin-top: calc(6px - var(--marge-partie));
+  overflow: hidden;
+}
+.en-vignettes .partie { flex: 1 1 auto; }
+.en-vignettes .plus { flex-grow: 0; }
+.en-vignettes .partie:is(.hors, .variante) { display: none; }
+
+/* Je ne joue pas : le mot de la partition, à la place de la page. Pas de partie pour moi : un cadre à remplir. */
+.mot-tacet {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--encre-2);
+  font-size: 1rem;
+  font-weight: 550;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  text-transform: uppercase;
+}
+.en-vignettes .sans-partie .apercu { border: 1px dashed var(--trait-champ); background: var(--papier); box-shadow: none; }
+
+/* Moins de 1100 px : iPad, petit portable. */
+@media (max-width: 68.75em) {
+  .en-vignettes { --tuile: 8.5rem; --ecart: 1.25rem 1.125rem; }
+  .en-vignettes.a-parties { --tuile: 14.25rem; --ecart: 1.625rem 1.25rem; }
+}
+/* iPad debout. */
+@media (min-width: 37.51em) and (max-width: 62.5em) {
+  .en-vignettes.peu.a-parties { --proportions: 1.2; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Téléphone : trois de front, ou deux si un morceau a plusieurs parties à montrer. */
+@media (max-width: 37.5em) {
+  .en-vignettes {
+    --proportions: 1.2;
+    --corps: 0.90625rem;
+    --petit-corps: 0.8125rem;
+    --rang: 1.125rem;
+    --ecart: 0.875rem 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(max(5.5rem, 28%), 1fr)); /* trois ; deux si le texte est agrandi */
+  }
+  .en-vignettes:is(.a-parties, .peu) {
+    --proportions: 1.7;
+    --corps: 0.96875rem;
+    --rang: 1.1875rem;
+    --ecart: 1rem 0.875rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .en-vignettes.a-parties { --proportions: 2.53; --haut-partie: 2rem; --texte-partie: 0.8125rem; --pile: 3px; --retrait: 5px; }
+  .en-vignettes .partie > span:first-child { padding: 0 0.3rem; }
+  /* « ⋮ » au bord de la tuile : un mot de douze lettres (« Appassionata ») tient entier à côté de lui. */
+  .en-vignettes .ligne-titre { padding-right: 0.75rem; }
+  .en-vignettes .points { margin-right: -0.9375rem; }
+}
+@media (max-width: 23.25em) {
+  .en-vignettes:not(.a-parties, .peu) { --corps: 0.875rem; --ecart: 0.875rem 0.625rem; }
+  .en-vignettes .ligne-titre { padding-right: 0.625rem; }
+  .en-vignettes .points { margin-right: -1rem; }
+}
+/* Sans JavaScript, rien ne range les parties derrière « +n » : elles passent à la ligne. */
+@media (scripting: none) {
+  .en-vignettes .autres { height: auto; }
+  .en-vignettes .partie { height: var(--cible); }
+  .en-vignettes .variante { display: flex; }
+}
+
+/* 5. Le menu d'un morceau ----------------------------------------------------------------------------- */
+
+.actions-morceau {
+  position: absolute;
+  inset: auto;
+  top: var(--haut, 0);
+  left: var(--gauche, 0);
+  width: 20rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  margin: 0;
+  padding: 0.875rem;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre-2);
+  color: var(--encre);
+  --gris-feuille: var(--surface-2);
+}
+.actions-morceau::backdrop { background: transparent; }
+.actions-morceau :is(.poignee, .apercu, .court) { display: none; }
+.actions-morceau h2 { margin: 0; font-size: 1.0625rem; line-height: 1.3; overflow-wrap: anywhere; }
+.actions-morceau .auteur { margin: 0; color: var(--encre-2); font-size: 0.875rem; line-height: 1.35; }
+.actions-morceau :is(.ouvrir, .fiche, .parties a) {
+  display: flex;
+  align-items: center;
+  min-height: var(--cible);
+  border-radius: var(--rayon-petit);
+  font-size: 0.9375rem;
+  font-weight: 560;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.actions-morceau :is(.ouvrir, .fiche) { gap: 0.35rem 0.6rem; margin-top: 0.5rem; padding: 0.4rem 0.6rem 0.4rem 0.9rem; }
+.actions-morceau :is(.ouvrir, .fiche) .icone { flex: none; }
+.actions-morceau .ouvrir { flex-wrap: wrap; margin-top: 0.75rem; background: var(--accent-fond); color: var(--sur-accent); }
+.actions-morceau .ouvrir b { font-size: 1rem; font-weight: 620; }
+.actions-morceau .ouvrir span { flex: 1 1 7rem; font-size: 0.875rem; font-weight: 450; }
+/* Trois de front ; deux ou quatre pour qu'une dernière ne reste pas seule. Un nom long prend la place qu'il lui faut. */
+.actions-morceau .parties { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.5rem; }
+.actions-morceau .parties a {
+  flex: 1 1 28%;
+  justify-content: center;
+  min-width: max-content;
+  padding: 0 0.6rem;
+  background: var(--gris-feuille);
+  color: var(--partie-texte);
+}
+/* Au doigt, un survol resterait affiché sur ce qu'on vient de toucher. */
+@media (hover: hover) {
+  .actions-morceau .parties a:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .actions-morceau .ouvrir:hover { background: var(--accent-fond-survol); }
+  .actions-morceau .fiche:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .actions-morceau .gestes :is(button, a):hover { background: var(--survol); }
+}
+.actions-morceau .parties a:first-child:nth-last-child(4),
+.actions-morceau .parties a:first-child:nth-last-child(4) ~ a { flex-basis: 40%; }
+.actions-morceau .parties a:first-child:nth-last-child(7),
+.actions-morceau .parties a:first-child:nth-last-child(7) ~ a { flex-basis: 21%; }
+.actions-morceau .fiche { background: var(--gris-feuille); color: var(--encre); }
+.actions-morceau .fiche .total { margin-left: auto; color: var(--encre-2); font-weight: 500; }
+.actions-morceau .fiche .icone { color: var(--encre-2); }
+.actions-morceau .gestes { margin: 0.875rem -0.375rem -0.375rem; padding-top: 0.375rem; border-top: 1px solid var(--ligne); }
+.actions-morceau form { margin: 0; }
+.actions-morceau .gestes :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: var(--cible);
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--encre);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.actions-morceau .gestes [data-si]:has(> .icone) { display: flex; align-items: center; gap: 0.7rem; }
+.actions-morceau .gestes .icone { flex: none; color: var(--encre-2); }
+.actions-morceau[data-favori] form:first-child .icone { fill: currentColor; color: var(--etoile); }
+.actions-morceau .gestes small { margin-left: auto; color: var(--encre-2); font-size: 0.8125rem; font-weight: 450; }
+
+/* Téléphone : une feuille en bas de l'écran, sous le pouce, avec le haut de la page. */
+@media (max-width: 37.5em) {
+  .actions-morceau {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 2.5rem);
+    padding: 0 var(--marge) calc(0.75rem + env(safe-area-inset-bottom));
+    border-radius: var(--rayon-feuille) var(--rayon-feuille) 0 0;
+    box-shadow: 0 -8px 40px rgba(10, 14, 20, 0.16);
+  }
+  .actions-morceau::backdrop { background: var(--voile); }
+  /* La barre du haut ferme la feuille : 36 px à l'œil, tout le bord au doigt. */
+  .actions-morceau .poignee {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    justify-items: center;
+    width: 100%;
+    height: var(--cible);
+    margin-bottom: -1.125rem;
+    padding: 0.5rem 0 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .actions-morceau .poignee::before { content: ""; width: 2.25rem; height: 5px; border-radius: 3px; background: var(--ligne-forte); }
+  .actions-morceau .apercu { display: block; height: 9.375rem; margin-bottom: 1rem; aspect-ratio: auto; }
+  .actions-morceau h2 { font-size: 1.5625rem; font-weight: 660; letter-spacing: -0.02em; line-height: 1.2; }
+  .actions-morceau .auteur { margin-top: 0.1rem; font-size: 0.9375rem; }
+  .actions-morceau :is(.ouvrir, .fiche, .parties a) { min-height: 3rem; }
+  .actions-morceau .ouvrir { min-height: 3.5rem; margin-top: 1rem; padding: 0.4rem 0.9rem 0.4rem 1.1rem; border-radius: 15px; }
+  .actions-morceau .ouvrir b { font-size: 1.0625rem; }
+  .actions-morceau .parties { gap: 0.5rem; }
+  .actions-morceau .fiche { padding-left: 1.1rem; }
+  .actions-morceau .gestes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0.75rem 0 0; padding-top: 0.5rem; }
+  .actions-morceau .gestes :is(button, a, [data-si]:has(> .icone)) { flex-direction: column; justify-content: center; gap: 0.3rem; }
+  .actions-morceau .gestes :is(button, a) { min-height: 3.625rem; font-size: 0.8125rem; text-align: center; }
+  .actions-morceau .gestes .court { display: block; }
+  .actions-morceau .gestes :is(.long, small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

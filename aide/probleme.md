@@ -38,7 +38,7 @@ Ce tableau de bord est pour l'administrateur. Un administrateur en mode jeu y re
   **À importer** est remis à sa place tout de suite. Sinon, remettez-le à sa place, ou remplacez la
   partie depuis la fiche du morceau.
 - **Sauvegarde trop ancienne** : le NAS était peut-être éteint. Ouvrez **Réglages**, puis
-  **Sauvegardes**, et cliquez sur **Sauvegarder maintenant**.
+  **Sauvegardes**, et cliquez sur **Sauvegarder**.
 - **PDF sans partie** sur la page **État du serveur** : un PDF du dossier des partitions ne
   correspond à aucune partie (une validation interrompue, ou un fichier posé à la main). Partitions
   ne le touche pas. S'il vous sert, glissez-le dans **À importer** ; sinon, déplacez-le hors du
@@ -54,8 +54,8 @@ Ce tableau de bord est pour l'administrateur. Un administrateur en mode jeu y re
 
 1. Vérifiez qu'elle a du réseau (le Wi-Fi de la maison ; ailleurs, un Wi-Fi ou la 4G, si le NAS a une
    adresse en `https://`) et que le NAS est allumé (il s'éteint de 20 h à 8 h : le soir, c'est normal).
-   En 4G, si les partitions attendent le Wi-Fi, activez **Télécharger aussi en 4G et 5G** dans
-   **Réglages**, **Synchronisation**.
+   En 4G, si les partitions attendent le Wi-Fi, activez **Télécharger en 4G et 5G** dans
+   **Plus**, puis **Synchronisation**.
 2. Sur l'ordinateur, ouvrez **Tablettes** (en mode jeu : **Mon compte**, puis **Tablettes**) : regardez la date de la dernière synchronisation réussie.
 3. Si la page dit **Appli trop ancienne**, mettez l'appli à jour : voir
    [Mettre à jour l'appli](mise-a-jour.md).
@@ -68,7 +68,7 @@ Par prudence, la tablette n'a rien retiré. Cela arrive après une restauration 
 beaucoup de partitions ont été supprimées d'un coup sur le site.
 
 1. Sur l'ordinateur, vérifiez la bibliothèque : ces partitions ont-elles vraiment été supprimées ?
-2. Si oui, sur la tablette, ouvrez **Synchronisation** (en bas de la bibliothèque), touchez
+2. Si oui, sur la tablette, ouvrez **Plus**, **Synchronisation** ; touchez
    **Retirer quand même…**, puis **Retirer de la tablette**.
 
 Les changements pas encore envoyés partent d'abord au NAS : ils ne sont jamais retirés.
@@ -81,8 +81,8 @@ le lecteur revient et les annotations pas encore envoyées partent toutes seules
 ## Un import reste « En cours » longtemps
 
 Un gros PDF scanné peut prendre quelques minutes. Si rien ne bouge après 10 minutes, prévenez l'administrateur.
-Il ouvre **Réglages**, puis **État du serveur** : le « worker » (le programme qui analyse les imports) doit avoir donné signe de vie
-récemment. Sinon, il redémarre Partitions :
+Il ouvre **Réglages**, puis **État du serveur** : la ligne **Tâches automatiques** (le « worker », le programme qui analyse
+les imports) doit dire « En marche ». Sinon, il redémarre Partitions :
 
 1. Dans DSM, ouvrez **Container Manager**, puis **Projet** : sélectionnez **partitions**, puis
    **Action** et **Redémarrer** (ou **Démarrer**, s'il est arrêté).

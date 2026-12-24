@@ -5,18 +5,11 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -47,8 +39,12 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
+import fr.partitions.lecteur.ui.composants.CartePage
+import fr.partitions.lecteur.ui.composants.ENTRE_CARTES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
+import fr.partitions.lecteur.ui.composants.PageCartes
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.noyau.appairage.PolitiqueAdresses
@@ -68,7 +64,7 @@ fun EcranAppairage(route: RouteAppairage, navigateur: Navigateur) {
     val titre = stringResource(R.string.appairage_titre)
     val portee = rememberCoroutineScope()
     EcranAvecBarre(titre = titre, retour = navigateur::retour, modifier = Modifier.testTag("ecran:$titre")) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        PageCartes {
             ContenuAppairage(
                 lien = route.lien,
                 surReussite = {
@@ -77,7 +73,6 @@ fun EcranAppairage(route: RouteAppairage, navigateur: Navigateur) {
                         navigateur.retour()
                     }
                 },
-                modifier = Modifier.padding(24.dp),
             )
         }
     }
@@ -87,7 +82,6 @@ fun EcranAppairage(route: RouteAppairage, navigateur: Navigateur) {
  * Le formulaire d'appairage, réutilisé par le premier lancement. `lien` : un lien d'appairage à lire
  * pour pré-remplir (rien n'est envoyé avant que la personne touche « Relier la tablette »).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reussi) -> Unit, modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
@@ -142,73 +136,73 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
         lienScanne = null // le même QR code, visé de nouveau après un échec, compte aussi
     }
 
-    Column(modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        val dejaRelie by produceState(false) { value = withContext(conteneur.io) { conteneur.coffre.jeton() != null } }
-        // Sans caméra, pas de bouton « Scanner » : l'explication n'en parle pas.
-        Text(
-            stringResource(if (camera) R.string.appairage_explication else R.string.appairage_explication_sans_camera),
-            style = MaterialTheme.typography.bodyLarge,
-        )
+    val dejaRelie by produceState(false) { value = withContext(conteneur.io) { conteneur.coffre.jeton() != null } }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ENTRE_CARTES)) {
         if (dejaRelie && reussi == null) {
-            BandeauInfo(stringResource(R.string.appairage_deja), ton = TonBandeau.INFO)
+            BandeauInfo(stringResource(R.string.appairage_deja), Modifier.padding(horizontal = margeCartes), ton = TonBandeau.INFO)
         }
-        OutlinedTextField(
-            value = adresse,
-            onValueChange = { adresse = ServiceAppairage.adresseTapee(it) },
-            label = { Text(stringResource(R.string.appairage_adresse)) },
-            supportingText = { Text(stringResource(R.string.appairage_adresse_aide)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth().testTag("appairage:adresse"),
-        )
-        OutlinedTextField(
-            value = code,
-            onValueChange = { code = it },
-            label = { Text(stringResource(R.string.appairage_code)) },
-            supportingText = {
-                Text(stringResource(if (PolitiqueAdresses.estHttps(adresse.trim())) R.string.appairage_code_aide_https else R.string.appairage_code_aide))
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                keyboardType = KeyboardType.Ascii,
-                imeAction = ImeAction.Done,
-                autoCorrectEnabled = false,
-            ),
-            modifier = Modifier.fillMaxWidth().testTag("appairage:code"),
-        )
-        message?.let {
-            BandeauInfo(it, ton = TonBandeau.ATTENTION, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        // Où trouver le code ; avec un appareil photo, le viser suffit.
+        CartePage {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.appairage_explication), style = MaterialTheme.typography.bodyLarge)
+                if (camera) {
+                    BoutonSecondaire(
+                        texte = stringResource(if (scanner) R.string.appairage_scanner_fermer else R.string.appairage_scanner),
+                        onClick = {
+                            when {
+                                scanner -> scanner = false
+                                ContextCompat.checkSelfPermission(contexte, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> scanner = true
+                                else -> demandeCamera.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        actif = !enCours,
+                    )
+                }
+                if (scanner) ScannerQr(surLien = { lienScanne = it }, modifier = Modifier.fillMaxWidth().height(320.dp))
+            }
         }
-        reussi?.let { r ->
-            BandeauInfo(
-                stringResource(R.string.appairage_reussi, r.nomAffiche.ifBlank { stringResource(R.string.appairage_votre_compte) }),
-                ton = TonBandeau.SUCCES,
-            )
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BoutonPrincipal(
-                texte = stringResource(if (enCours) R.string.appairage_en_cours else R.string.appairage_relier),
-                onClick = ::relier,
-                actif = !enCours,
-            )
-            if (camera) {
-                BoutonSecondaire(
-                    texte = stringResource(if (scanner) R.string.appairage_scanner_fermer else R.string.appairage_scanner),
-                    onClick = {
-                        when {
-                            scanner -> scanner = false
-                            ContextCompat.checkSelfPermission(contexte, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> scanner = true
-                            else -> demandeCamera.launch(Manifest.permission.CAMERA)
-                        }
+        CartePage {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = adresse,
+                    onValueChange = { adresse = ServiceAppairage.adresseTapee(it) },
+                    label = { Text(stringResource(R.string.appairage_adresse)) },
+                    supportingText = { Text(stringResource(R.string.appairage_adresse_aide)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().testTag("appairage:adresse"),
+                )
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    label = { Text(stringResource(R.string.appairage_code)) },
+                    supportingText = {
+                        Text(stringResource(if (PolitiqueAdresses.estHttps(adresse.trim())) R.string.appairage_code_aide_https else R.string.appairage_code_aide))
                     },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters,
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("appairage:code"),
+                )
+                message?.let {
+                    BandeauInfo(it, ton = TonBandeau.ATTENTION, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                reussi?.let { r ->
+                    BandeauInfo(
+                        stringResource(R.string.appairage_reussi, r.nomAffiche.ifBlank { stringResource(R.string.appairage_votre_compte) }),
+                        ton = TonBandeau.SUCCES,
+                    )
+                }
+                BoutonPrincipal(
+                    texte = stringResource(if (enCours) R.string.appairage_en_cours else R.string.appairage_relier),
+                    onClick = ::relier,
                     actif = !enCours,
                 )
             }
-        }
-        if (scanner) {
-            Text(stringResource(R.string.appairage_scanner_aide), style = MaterialTheme.typography.bodyMedium)
-            ScannerQr(surLien = { lienScanne = it }, modifier = Modifier.fillMaxWidth().height(320.dp))
         }
     }
 }

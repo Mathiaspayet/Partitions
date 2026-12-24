@@ -10,8 +10,11 @@ import fr.partitions.noyau.synchro.MoteurSynchro
 import fr.partitions.noyau.synchro.Rejet
 import fr.partitions.noyau.synchro.ServeurSimule
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -307,9 +310,34 @@ class DepotRoomTest {
         assertEquals("", creee.donnees["notes"]!!.jsonPrimitive.content) // création complète, champs par défaut compris
         assertEquals("2027-04-10", base.setlists().parUuid(creee.uuid)!!.date)
         assertEquals(mapOf("applique" to 1), moteur.envoyer().statuts)
-        ecritures.modifierSetlist(creee.uuid, fr.partitions.noyau.modeles.DonneesSetlist(titre = "Concert de printemps", type = "concert", date = "2027-04-11", lieu = "Salle des fêtes", elements = listOf(fr.partitions.noyau.modeles.ElementSetlist(cle = "e1", type = "oeuvre", oeuvre = oeuvre))))
+        assertTrue(ecritures.changerSetlist(creee.uuid) { it.copy(date = "2027-04-11") })
         assertEquals(mapOf("applique" to 1), moteur.envoyer().statuts)
         assertEquals("2027-04-11", serveur.objets[creee.uuid]!!.donnees["date"]!!.jsonPrimitive.content)
+        Unit
+    }
+
+    @Test
+    fun `une setlist changee de plusieurs cotes au meme instant garde tout`() = runBlocking {
+        moteur.tirerSeulement()
+        val setlist = ecritures.creerSetlist(fr.partitions.noyau.modeles.DonneesSetlist(titre = "Concert de printemps")).uuid
+        val enParallele = EcrituresLocales(depot, horloges, Dispatchers.IO)
+        coroutineScope {
+            repeat(30) { n ->
+                launch {
+                    enParallele.changerSetlist(setlist) {
+                        it.copy(elements = it.elements + fr.partitions.noyau.modeles.ElementSetlist(cle = "e$n", type = "oeuvre", oeuvre = oeuvre))
+                    }
+                }
+            }
+        }
+        assertEquals(30, (depot.ligne(setlist)!!.donnees["elements"] as JsonArray).size)
+        val version = depot.ligne(setlist)!!.versionLocale
+        assertTrue(ecritures.changerSetlist(setlist) { null })
+        assertTrue(ecritures.changerSetlist(setlist) { it.copy() })
+        assertEquals("rien de changé : rien de plus à envoyer", version, depot.ligne(setlist)!!.versionLocale)
+        ecritures.supprimer(setlist)
+        assertFalse("une setlist supprimée ne se change plus", ecritures.changerSetlist(setlist) { it.copy(titre = "Autre") })
+        assertFalse(ecritures.changerSetlist("99999999-9999-4999-8999-999999999999") { it.copy(titre = "Autre") })
         Unit
     }
 

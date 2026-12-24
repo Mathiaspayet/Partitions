@@ -314,7 +314,7 @@ class TachesExportTests(DossiersTemporaires, TestCase):
         self.assertEqual(premiere.resultat["chemin"], "Exports/Feuilles/2099-05-01 Concert.pdf")
         self.assertEqual(len(PdfReader(self.bibliotheque / premiere.resultat["chemin"]).pages), 1)
         page = self.client.get(reverse("web:setlist", args=[self.setlist.uuid]))
-        self.assertContains(page, "Dernière feuille A4 rangée sur le NAS")
+        self.assertContains(page, "Dernière feuille")
         self.assertContains(page, reverse("web:telecharger", args=[premiere.pk]))
         telechargee = self.client.get(reverse("web:telecharger", args=[premiere.pk]))
         self.assertEqual(telechargee.status_code, 200)

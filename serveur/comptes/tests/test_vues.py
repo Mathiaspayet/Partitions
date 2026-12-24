@@ -43,7 +43,7 @@ class PremiereConnexionTests(TestCase):
     def test_depuis_la_maison_sans_code(self):
         page = self.client.get(self.url, **MAISON)
         self.assertNotContains(page, "Code de création")
-        self.assertContains(page, "Vous pourrez en ajouter d'autres")
+        self.assertContains(page, "Créez votre compte.")
         reponse = self.client.post(self.url, self.donnees(), **MAISON)
         self.assertRedirects(reponse, reverse("web:accueil"))
         camille = get_user_model().objects.get(username="camille")

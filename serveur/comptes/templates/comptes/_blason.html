@@ -1,6 +1,5 @@
 <div class="blason">
   {% icone "cle" %}
   <span class="nom-site">Partitions</span>
-  <span class="devise">{{ devise|default:"Vos partitions, rangées et prêtes à jouer." }}</span>
-  <div class="portee" aria-hidden="true"></div>
+  {% if devise %}<span class="devise">{{ devise }}</span>{% endif %}
 </div>

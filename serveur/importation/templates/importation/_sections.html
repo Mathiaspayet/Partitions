@@ -1,52 +1,45 @@
 {# Contenu de la liste des imports ; rechargé par htmx toutes les 3 s tant qu'une analyse avance. #}
-<div id="sections-import" class="sections-import"{% if actualiser %} hx-get="{% url 'importation:sections' %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+<div id="sections-import"{% if actualiser %} hx-get="{% url 'importation:sections' %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
 
 {% if vide %}
   <div class="vide">
     <span class="medaillon">{% icone "import" %}</span>
-    <h3>Aucun import pour l'instant</h3>
-    <p>Déposez des PDF ou des photos de partitions : Partitions lit les en-têtes, propose les œuvres et les parties, puis vous n'avez plus qu'à vérifier.</p>
+    <h2>Aucun import</h2>
+    <p>Déposez des PDF ou des photos : Partitions reconnaît les morceaux et les parties, vous vérifiez.</p>
     <div class="actions">
-      <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "televerser" %}Déposer des fichiers</a>
-      {% if est_administrateur and not mode_jeu %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>{% endif %}
+      {% if est_administrateur and not mode_jeu %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">Dossier du NAS</a>{% endif %}
+      <a class="bouton" href="{% url 'importation:deposer' %}">Déposer<span class="visuellement-cache"> des fichiers</span></a>
     </div>
   </div>
 {% endif %}
 
 {% if a_verifier %}
 <section class="section" aria-labelledby="titre-a-verifier">
-  <div class="titre-section">
-    <h2 id="titre-a-verifier">À vérifier <span class="compte">{{ a_verifier|length }}</span></h2>
+  <div class="tete-lot">
+    <h2 class="titre-lot" id="titre-a-verifier">À vérifier · {{ a_verifier|length }}</h2>
     {% if nb_surs %}
-    <form method="post" action="{% url 'importation:valider_sures' %}" class="en-ligne"
+    <form method="post" action="{% url 'importation:valider_sures' %}"
           data-confirmer="{{ nb_surs }} import{{ nb_surs|pluralize }} {% if nb_surs > 1 %}ont{% else %}a{% endif %} une confiance d'au moins {{ seuil_pourcent }} % sur chaque partie. {% if nb_surs > 1 %}Ils seront rangés{% else %}Il sera rangé{% endif %} dans la bibliothèque sans autre vérification."
           data-confirmer-titre="Valider sans vérifier ?" data-confirmer-bouton="Valider {{ nb_surs }} import{{ nb_surs|pluralize }}">
       {% csrf_token %}
-      <button type="submit" class="bouton secondaire">{% icone "coche" %}Valider les imports sûrs ({{ nb_surs }})</button>
+      <button type="submit" class="bouton secondaire petit">Valider les imports sûrs ({{ nb_surs }})</button>
     </form>
     {% endif %}
   </div>
-  <ul class="liste liste-imports">
+  <ul class="lot">
     {% for ligne in a_verifier %}
-    <li>
-      <a class="vignette-import" href="{% url 'importation:verifier' ligne.imp.uuid %}" tabindex="-1" aria-hidden="true">
-        <img src="{% url 'importation:page' ligne.imp.uuid ligne.page_vignette %}?largeur=200" alt="" loading="lazy" width="56" height="79">
-      </a>
-      <div class="principal">
-        <a class="titre" href="{% url 'importation:verifier' ligne.imp.uuid %}">{{ ligne.titre }}</a>
-        <span class="meta">{{ ligne.nom }} · {{ ligne.imp.nb_pages|default:0 }} page{{ ligne.imp.nb_pages|pluralize }} · {{ ligne.nb_parties }} partie{{ ligne.nb_parties|pluralize }}{% if ligne.nb_oeuvres > 1 %} · {{ ligne.nb_oeuvres }} œuvres{% endif %} · {{ ligne.source }} le {{ ligne.imp.cree_le|date:"j F à H:i" }}</span>
-        {% if ligne.imp.message %}<span class="meta texte-attention">{% icone "attention" 16 %}{{ ligne.imp.message }}</span>{% endif %}
-        {% if ligne.imp.indications.ecarts %}<span class="meta texte-attention">{% icone "attention" 16 %}La page ne dit pas la même chose que ce qu'a indiqué Claude.</span>{% endif %}
-      </div>
-      {% if ligne.en_validation %}
-        <span class="badge accent"><span class="indicateur visible" aria-hidden="true"></span>Rangement en cours</span>
-      {% elif ligne.sur %}
-        <span class="badge succes point">Confiance bonne</span>
-      {% else %}
-        <span class="badge attention point">À vérifier</span>
-      {% endif %}
-      {% if ligne.peut_traiter and not ligne.en_validation %}<a class="bouton secondaire" href="{% url 'importation:verifier' ligne.imp.uuid %}">Vérifier</a>{% endif %}
-    </li>
+    <li><a class="entree" href="{% url 'importation:verifier' ligne.imp.uuid %}">
+      <span class="vignette-import"><img src="{% url 'importation:page' ligne.imp.uuid ligne.page_vignette %}?largeur=200" alt="" loading="lazy" width="76" height="55"></span>
+      <span class="texte">
+        <span class="titre">{% if ligne.peut_traiter and not ligne.en_validation %}<span class="visuellement-cache">Vérifier </span>{% endif %}{{ ligne.titre }}</span>
+        <span class="valeur">{{ ligne.imp.nb_pages|default:0 }} page{{ ligne.imp.nb_pages|pluralize }}{% if ligne.nb_parties > 1 %} · {{ ligne.nb_parties }} parties{% endif %}{% if ligne.nb_oeuvres > 1 %} · {{ ligne.nb_oeuvres }} morceaux{% endif %} · {{ ligne.imp.cree_le|date:"j N" }} · {{ ligne.nom }}</span>
+        {% if ligne.imp.message %}<span class="valeur entiere texte-attention">{{ ligne.imp.message }}</span>{% endif %}
+        {% if ligne.imp.indications.ecarts %}<span class="valeur entiere texte-attention">La page ne dit pas la même chose que ce qu'a indiqué Claude</span>{% endif %}
+      </span>
+      {% if ligne.en_validation %}<span class="etat-import"><span class="indicateur visible" aria-hidden="true"></span>Rangement</span>
+      {% elif ligne.sur %}<span class="etat-import succes">Sûr</span>{% endif %}
+      {% icone "chevron_droite" %}
+    </a></li>
     {% endfor %}
   </ul>
 </section>
@@ -54,45 +47,38 @@
 
 {% if en_cours or dossiers %}
 <section class="section" aria-labelledby="titre-en-cours">
-  <div class="titre-section"><h2 id="titre-en-cours">En cours <span class="compte">{{ nb_en_cours }}</span></h2></div>
-  <ul class="liste liste-imports">
+  <h2 class="titre-lot" id="titre-en-cours">En cours · {{ nb_en_cours }}</h2>
+  <ul class="lot">
     {% for tache in dossiers %}
-    <li>
-      <span class="vignette-import icone-seule" aria-hidden="true">{% icone "dossier" 24 %}</span>
-      <div class="principal">
+    <li class="entree">{% icone "dossier" %}
+      <span class="texte">
         <span class="titre">Copie du dossier « {{ tache.chemin }} »</span>
-        <span class="meta">{% if tache.commence and tache.total %}{{ tache.fait }} fichier{{ tache.fait|pluralize }} sur {{ tache.total }}{% else %}En attente du service d'import{% endif %}</span>
+        <span class="valeur">{% if tache.commence and tache.total %}{{ tache.fait }} fichier{{ tache.fait|pluralize }} sur {{ tache.total }}{% else %}En attente{% endif %}</span>
         {% if tache.commence and tache.total %}<progress max="{{ tache.total }}" value="{{ tache.fait }}">{{ tache.fait }} sur {{ tache.total }}</progress>{% endif %}
-      </div>
+      </span>
     </li>
     {% endfor %}
-    {% for ligne in en_cours %}
-    <li>
-      <span class="vignette-import icone-seule" aria-hidden="true">{% icone "partition" 24 %}</span>
-      <div class="principal">
+    {% for ligne in en_cours %}{% with p=ligne.progression %}
+    <li class="entree avec-actions">{% icone "partition" %}
+      <span class="texte">
         <span class="titre">{{ ligne.nom }}</span>
-        <span class="meta">
-          {% with p=ligne.progression %}
+        <span class="valeur entiere">
           {% if p.etape == "interrompu" %}Envoi de photos interrompu avant la fin : déposez-les de nouveau.
-          {% elif p.etape == "envoi" %}Envoi des photos en cours ({{ p.fait }} reçue{{ p.fait|pluralize }})…
-          {% elif p.etape == "reception" %}Fichier reçu, mise en place dans la bibliothèque…
-          {% elif p.etape == "attente" %}En attente d'analyse{% if ligne.imp.nb_pages %} · {{ ligne.imp.nb_pages }} page{{ ligne.imp.nb_pages|pluralize }}{% endif %}
-          {% else %}Analyse des pages : {{ p.fait }} sur {{ p.total }}{% endif %}
-          · {{ ligne.source }} le {{ ligne.imp.cree_le|date:"j F à H:i" }}
-          {% endwith %}
+          {% elif p.etape == "envoi" %}Envoi des photos ({{ p.fait }} reçue{{ p.fait|pluralize }})
+          {% elif p.etape == "reception" %}Reçu
+          {% elif p.etape == "attente" %}En attente{% if ligne.imp.nb_pages %} · {{ ligne.imp.nb_pages }} page{{ ligne.imp.nb_pages|pluralize }}{% endif %}
+          {% else %}Analyse · page {{ p.fait }} sur {{ p.total }}{% endif %}
         </span>
-        {% if ligne.progression.etape == "analyse" and ligne.progression.total %}<progress max="{{ ligne.progression.total }}" value="{{ ligne.progression.fait }}">{{ ligne.progression.fait }} sur {{ ligne.progression.total }}</progress>{% endif %}
-      </div>
-      {% if ligne.progression.etape == "interrompu" and ligne.peut_traiter %}
-      <form method="post" action="{% url 'importation:ecarter' ligne.imp.uuid %}" class="en-ligne">
+        {% if p.etape == "analyse" and p.total %}<progress max="{{ p.total }}" value="{{ p.fait }}">{{ p.fait }} sur {{ p.total }}</progress>{% endif %}
+      </span>
+      {% if p.etape == "interrompu" %}{% if ligne.peut_traiter %}
+      <form method="post" action="{% url 'importation:ecarter' ligne.imp.uuid %}">
         {% csrf_token %}<input type="hidden" name="suivant" value="non">
         <button type="submit" class="bouton discret">Retirer</button>
       </form>
-      {% else %}
-      <span class="badge accent"><span class="indicateur visible" aria-hidden="true"></span>{% if ligne.progression.etape == "analyse" %}Analyse{% else %}En attente{% endif %}</span>
-      {% endif %}
+      {% endif %}{% else %}<span class="indicateur visible" aria-hidden="true"></span>{% endif %}
     </li>
-    {% endfor %}
+    {% endwith %}{% endfor %}
   </ul>
 </section>
 {% endif %}
@@ -101,24 +87,22 @@
 
 {% if erreurs %}
 <section class="section" aria-labelledby="titre-erreurs">
-  <div class="titre-section"><h2 id="titre-erreurs">Erreurs <span class="compte">{{ erreurs|length }}</span></h2></div>
-  <ul class="liste liste-imports">
+  <h2 class="titre-lot" id="titre-erreurs">Erreurs · {{ erreurs|length }}</h2>
+  <ul class="lot">
     {% for ligne in erreurs %}
-    <li>
-      <span class="vignette-import icone-seule danger" aria-hidden="true">{% icone "erreur" 24 %}</span>
-      <div class="principal">
+    <li class="entree avec-actions">{% icone "erreur" classe="texte-danger" %}
+      <span class="texte">
         <span class="titre">{{ ligne.nom }}</span>
-        <span class="meta">{{ ligne.imp.message|default:"L'import n'a pas pu aller au bout." }}</span>
-        <span class="meta">{{ ligne.source }} le {{ ligne.imp.cree_le|date:"j F à H:i" }}</span>
-      </div>
+        <span class="valeur entiere">{{ ligne.imp.message|default:"L'import n'a pas pu aller au bout." }}</span>
+      </span>
       {% if ligne.peut_traiter %}<div class="actions">
         {% if ligne.peut_reprendre_analyse %}
         <a class="bouton secondaire" href="{% url 'importation:verifier' ligne.imp.uuid %}">Vérifier à la main</a>
-        <form method="post" action="{% url 'importation:reprendre' ligne.imp.uuid %}" class="en-ligne">
-          {% csrf_token %}<button type="submit" class="bouton discret">{% icone "rafraichir" %}Relancer l'analyse</button>
+        <form method="post" action="{% url 'importation:reprendre' ligne.imp.uuid %}">
+          {% csrf_token %}<button type="submit" class="bouton discret">Relancer<span class="visuellement-cache"> l'analyse</span></button>
         </form>
         {% endif %}
-        <form method="post" action="{% url 'importation:ecarter' ligne.imp.uuid %}" class="en-ligne">
+        <form method="post" action="{% url 'importation:ecarter' ligne.imp.uuid %}">
           {% csrf_token %}<input type="hidden" name="suivant" value="non">
           <button type="submit" class="bouton discret">Écarter</button>
         </form>
@@ -128,31 +112,5 @@
   </ul>
 </section>
 {% endif %}
-
-{% if recents %}
-<section class="section" aria-labelledby="titre-recents">
-  <div class="titre-section"><h2 id="titre-recents">Derniers imports traités</h2></div>
-  <ul class="liste liste-imports">
-    {% for ligne in recents %}
-    <li>
-      <span class="vignette-import icone-seule{% if ligne.imp.etat == 'valide' %} succes{% endif %}" aria-hidden="true">{% if ligne.imp.etat == "valide" %}{% icone "succes" 24 %}{% else %}{% icone "fermer" 24 %}{% endif %}</span>
-      <div class="principal">
-        <span class="titre">{% if ligne.imp.etat == "valide" %}{{ ligne.titre }}{% else %}{{ ligne.nom }}{% endif %}</span>
-        {% if ligne.imp.etat == "valide" %}
-        <span class="meta">Validé le {{ ligne.imp.valide_le|date:"j F à H:i" }} · {{ ligne.imp.parties|length }} partie{{ ligne.imp.parties|length|pluralize }}{% if ligne.oeuvres %} dans{% for oeuvre in ligne.oeuvres %} <a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}</span>
-        {% if ligne.imp.message %}<span class="meta">{{ ligne.imp.message }}</span>{% endif %}
-        {% else %}
-        <span class="meta">Écarté{% if ligne.imp.message %} : {{ ligne.imp.message }}{% endif %}</span>
-        {% endif %}
-      </div>
-      {% if ligne.imp.etat == "ecarte" and ligne.peut_traiter and not ligne.imp.doublon_de_id %}
-      <form method="post" action="{% url 'importation:reprendre' ligne.imp.uuid %}" class="en-ligne">
-        {% csrf_token %}<button type="submit" class="bouton discret">Reprendre</button>
-      </form>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 </div>
+{% if partiel %}{% include "importation/_recents.html" with oob=True %}{% endif %}

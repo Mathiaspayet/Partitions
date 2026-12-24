@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.ui.theme.ThemePartitions
+import org.junit.Assert.assertEquals
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -61,6 +65,9 @@ enum class ProfilsCapture(val qualificatifs: String, val profil: ProfilEcran, va
 class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, private val qualificatifs: String = profil.qualificatifs) : TestRule {
     val compose: ComposeContentTestRule = createComposeRule()
 
+    /** L'appli en sombre ; peut changer en cours de test. Sans effet sur la liseuse. */
+    var sombre by mutableStateOf(false)
+
     private val chaine: RuleChain = RuleChain.outerRule { base, _ ->
         object : Statement() {
             override fun evaluate() {
@@ -76,7 +83,7 @@ class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, p
     /** Affiche `contenu` dans le thème du profil, sur le fond de l'appli (sans le capturer). */
     fun afficher(contenu: @Composable () -> Unit) {
         compose.setContent {
-            ThemePartitions(profil.profil) {
+            ThemePartitions(profil.profil, sombre) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { contenu() }
             }
         }
@@ -89,9 +96,12 @@ class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, p
         photographier(nom)
     }
 
-    /** Capture ce qui est affiché. */
+    /** Capture ce qui est affiché, après l'avoir contrôlé : chaque écran photographié se touche, se lit et se dit. */
     fun photographier(nom: String) {
         compose.waitForIdle()
+        assertEquals("$nom : hors de portée du doigt", emptyList<String>(), compose.defautsDeToucher())
+        assertEquals("$nom : mots coupés", emptyList<String>(), compose.motsCoupes())
+        assertEquals("$nom : boutons sans nom pour TalkBack", emptyList<String>(), compose.boutonsMuets())
         compose.onRoot().captureRoboImage("src/test/screenshots/$nom-${profil.suffixe}.png")
     }
 }

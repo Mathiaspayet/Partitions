@@ -1,147 +1,214 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.sp
+import fr.partitions.lecteur.Conteneur
+import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.donnees.PartieBouton
+import fr.partitions.lecteur.ui.composants.LocalSurTable
 import fr.partitions.lecteur.ui.composants.hauteurTexte
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 
-/** Marge intérieure : serrée, pour en tenir trois de front sur un téléphone tenu droit. */
-private val MARGE_COTES = 12.dp
-private val MARGE_BOUTON = PaddingValues(horizontal = MARGE_COTES, vertical = 10.dp)
-private val ECART = 8.dp
+/** Le petit dessin d'une pastille, plus bas que sa zone tactile (48 dp, 56 sur liseuse) : les lignes restent serrées. */
+private val HAUTEUR_DESSIN = 28.dp
+private val MARGE_TEXTE = 9.dp
 
-/** La place que prend un bouton de partie, sa zone tactile comprise (les pages de la liseuse sont remplies d'avance). */
-val hauteurBoutonPartie: Dp
-    @Composable get() = max(LocalMinimumInteractiveComponentSize.current, hauteurTexte(MaterialTheme.typography.labelLarge) + 20.dp)
+/** Entre deux pastilles : la moitié de chaque côté, comprise dans la zone tactile (deux cibles se touchent). */
+private val DEMI_ECART = 3.dp
+internal val TAILLE_NUAGE = 15.dp
 
-/** L'aspect d'un bouton : ma partie se voit au premier coup d'œil, sauf sur un morceau archivé (plus discret). */
-private enum class Aspect { PLEIN, DOUX, ENCADRE }
-
-@Composable
-private fun PetitBouton(texte: String, aspect: Aspect, surClic: () -> Unit, modifier: Modifier = Modifier, actif: Boolean = true) {
-    val schema = MaterialTheme.colorScheme
-    val n = LocalNuancier.current
-    val (fond, encre) = when (aspect) {
-        Aspect.PLEIN -> schema.primary to schema.onPrimary
-        Aspect.DOUX -> n.accentFond to schema.primary
-        Aspect.ENCADRE -> Color.Transparent to schema.primary
-    }
-    Button(
-        onClick = surClic,
-        enabled = actif,
-        modifier = modifier.heightIn(min = 48.dp),
-        contentPadding = MARGE_BOUTON,
-        shape = MaterialTheme.shapes.small,
-        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
-        // Désactivé : le texte reste lisible (jamais du gris clair, §12.9), c'est le cadre qui pâlit.
-        colors = ButtonDefaults.buttonColors(containerColor = fond, contentColor = encre, disabledContainerColor = Color.Transparent, disabledContentColor = schema.onSurfaceVariant),
-        border = when {
-            !actif -> BorderStroke(n.bordure, n.ligne)
-            aspect == Aspect.ENCADRE || estEink -> BorderStroke(n.bordure, schema.outline)
-            else -> null
-        },
-    ) { Text(texte, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-}
+/** La place que prend une rangée de pastilles, zone tactile comprise (les pages de la liseuse sont remplies d'avance). */
+internal val hauteurPastilles: Dp
+    @Composable get() = max(LocalMinimumInteractiveComponentSize.current, hauteurTexte(stylePastille(false)) + 12.dp)
 
 @Composable
-private fun texteBouton(partie: PartieBouton): String =
-    if (partie.presente) partie.libelle else stringResource(R.string.bibliotheque_partie_absente, partie.libelle)
+internal fun stylePastille(grande: Boolean): TextStyle =
+    MaterialTheme.typography.labelLarge.copy(fontSize = if (grande) 14.sp else 13.sp, lineHeight = 18.sp, fontWeight = Graisses.BOUTON)
 
-/** Le bouton d'une partie : la toucher l'ouvre. Pas sur la tablette : écrit, et sans effet. */
-@Composable
-private fun BoutonPartie(partie: PartieBouton, archive: Boolean, surOuvrir: (String) -> Unit) {
-    PetitBouton(
-        texte = texteBouton(partie),
-        aspect = when {
-            !partie.mienne -> Aspect.ENCADRE
-            archive -> Aspect.DOUX
-            else -> Aspect.PLEIN
-        },
-        surClic = { surOuvrir(partie.uuid) },
-        modifier = Modifier.testTag("bouton-partie:${partie.uuid}"),
-        actif = partie.presente,
+/** Un contour en pointillés : cette partie, ou cette page, n'est pas encore sur l'appareil. */
+internal fun Modifier.pointilles(couleur: Color, epaisseur: Dp, forme: CornerBasedShape): Modifier = drawBehind {
+    val trait = epaisseur.toPx()
+    drawRoundRect(
+        couleur,
+        topLeft = Offset(trait / 2, trait / 2),
+        size = Size(size.width - trait, size.height - trait),
+        cornerRadius = CornerRadius(forme.topStart.toPx(size, this)),
+        style = Stroke(trait, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
     )
 }
 
-/** Le dernier bouton, vers la fiche : « Toutes 24 › », ou « Fiche › » quand toutes les parties sont déjà là. */
+/** Le fond du bouton d'une partie : blanc sur la table, gris dans une feuille ou une carte, cerné sur liseuse ; en pointillés si elle n'est pas encore sur l'appareil. */
 @Composable
-private fun BoutonFiche(morceau: MorceauFormation, texte: String, surFiche: () -> Unit) {
-    PetitBouton(texte, Aspect.ENCADRE, surFiche, Modifier.testTag("toutes:${morceau.oeuvre.uuid}"))
+internal fun Modifier.fondPartie(absente: Boolean, forme: CornerBasedShape = LocalFormes.current.pastille): Modifier {
+    val n = LocalNuancier.current
+    return clip(forme).then(
+        when {
+            absente -> Modifier.background(MaterialTheme.colorScheme.surface).pointilles(n.bordFort, n.bordure, forme)
+            estEink -> Modifier.border(n.bordure, n.cadre, forme)
+            else -> Modifier.background(if (LocalSurTable.current) n.partie else n.partieEnFeuille)
+        },
+    )
+}
+
+@Composable
+private fun Pastille(texte: String, absente: Boolean, description: String?, surClic: () -> Unit, modifier: Modifier, grande: Boolean) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .heightIn(min = LocalMinimumInteractiveComponentSize.current)
+            .widthIn(min = 48.dp)
+            .clickable(source, indication = null, role = Role.Button, onClick = surClic)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(horizontal = DEMI_ECART),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .then(if (grande) Modifier.fillMaxWidth() else Modifier)
+                .widthIn(min = 40.dp)
+                .heightIn(min = if (grande) 32.dp else HAUTEUR_DESSIN)
+                .fondPartie(absente)
+                .indication(source, LocalIndication.current)
+                .padding(horizontal = if (absente) MARGE_TEXTE - 1.dp else MARGE_TEXTE, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        ) {
+            if (absente) Nuage(TAILLE_NUAGE)
+            Text(
+                texte, style = stylePastille(grande), color = if (absente) MaterialTheme.colorScheme.onSurfaceVariant else LocalNuancier.current.surPartie,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** Une partie : la toucher l'ouvre. Pas encore copiée : pointillés et nuage, et la toucher dit quand elle arrivera. */
+@Composable
+internal fun PastillePartie(partie: PartieBouton, surOuvrir: (String) -> Unit, modifier: Modifier = Modifier, grande: Boolean = false) {
+    val conteneur = LocalConteneur.current
+    Pastille(
+        texte = partie.libelle,
+        absente = !partie.presente,
+        description = if (partie.presente) null else stringResource(R.string.bibliotheque_partie_absente, partie.libelle),
+        surClic = { if (partie.presente) surOuvrir(partie.uuid) else direAbsente(conteneur, partie.libelle) },
+        modifier = modifier.testTag("bouton-partie:${partie.uuid}"),
+        grande = grande,
+    )
+}
+
+/** Pas encore copiée : on le dit, on n'ouvre jamais une autre partie à la place. En scène, le gardien garde le message pour lui. */
+internal fun direAbsente(conteneur: Conteneur, libelle: String) =
+    conteneur.gardien.signaler(Signalement(conteneur.contexte.getString(R.string.bibliotheque_partie_attendue, libelle)))
+
+/** « +2 » : les parties qui n'ont pas de pastille, dans la feuille du morceau. */
+@Composable
+internal fun PastillePlus(nombre: Int, oeuvre: String, surClic: () -> Unit, modifier: Modifier = Modifier, grande: Boolean = false) {
+    Pastille(
+        texte = stringResource(R.string.bibliotheque_plus, nombre),
+        absente = false,
+        description = pluralStringResource(R.plurals.bibliotheque_autres_parties, nombre, nombre),
+        surClic = surClic,
+        modifier = modifier.testTag("plus:$oeuvre"),
+        grande = grande,
+    )
 }
 
 /**
- * Les parties d'un morceau, en boutons : ma partie d'abord, puis celles de la famille choisie, puis la fiche.
- * Autant de lignes qu'il faut, sauf sur liseuse : une seule, et le bouton « +4 › » mène à celles qui manquent
- * (toutes les lignes ont la même hauteur, les pages se remplissent sans surprise).
+ * Les autres parties d'un morceau sous son titre, sur UNE rangée : autant de pastilles entières qu'il en tient, puis
+ * « +2 » pour le reste. Jamais de seconde rangée ni de pastille à moitié hors de l'écran.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BoutonsParties(morceau: MorceauFormation, surOuvrir: (String) -> Unit, surFiche: () -> Unit, modifier: Modifier = Modifier) {
-    // Rien n'est encore copié : une phrase plutôt que six boutons sans effet.
-    val parties = if (morceau.parties.any { it.presente }) morceau.parties else emptyList()
-    if (estEink) {
-        UneSeuleRangee(morceau, parties, surOuvrir, surFiche, modifier)
-        return
-    }
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ECART), verticalArrangement = Arrangement.spacedBy(ECART)) {
-        for (p in parties) BoutonPartie(p, morceau.archive, surOuvrir)
-        BoutonFiche(morceau, texteFiche(morceau, montrees = parties.size), surFiche)
+internal fun RangeePastilles(morceau: MorceauFormation, surOuvrir: (String) -> Unit, surPlus: () -> Unit, modifier: Modifier = Modifier) {
+    val parties = autresParties(morceau)
+    if (parties.isEmpty()) return
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val simples = ColonnesInstruments.simples(morceau)
+        val largeurs = largeursPastilles(simples, stylePastille(false))
+        val visibles = combienTiennent(largeurs, parties.size, 48.dp, maxWidth)
+        // Le premier dessin s'aligne sur le titre ; sa zone tactile déborde de la moitié de l'écart.
+        Row(Modifier.offset(x = -DEMI_ECART)) {
+            for (p in simples.take(visibles)) PastillePartie(p, surOuvrir)
+            if (parties.size > visibles) PastillePlus(parties.size - visibles, morceau.oeuvre.uuid, surPlus)
+        }
     }
 }
 
-@Composable
-private fun texteFiche(morceau: MorceauFormation, montrees: Int): String =
-    if (morceau.nbParties > montrees) stringResource(R.string.bibliotheque_toutes_parties, morceau.nbParties) else stringResource(R.string.bibliotheque_fiche)
+/** Combien de pastilles, prises dans l'ordre, tiennent dans `place` en laissant sa place à « +n » s'il en reste. */
+internal fun combienTiennent(largeurs: List<Dp>, total: Int, plus: Dp, place: Dp): Int =
+    (largeurs.size downTo 0).first { n -> n == 0 || largeurs.take(n).fold(if (total > n) plus else 0.dp, Dp::plus) <= place }
 
-/** Les boutons qui tiennent dans la largeur, puis « +N › » pour les autres. */
+/** La largeur de chaque pastille, écart compris, à la taille de texte choisie dans Android. */
 @Composable
-private fun UneSeuleRangee(morceau: MorceauFormation, parties: List<PartieBouton>, surOuvrir: (String) -> Unit, surFiche: () -> Unit, modifier: Modifier) {
-    val mesureur = rememberTextMeasurer()
-    val style = MaterialTheme.typography.labelLarge
-    val textes = parties.map { texteBouton(it) }
-    // Le dernier bouton, selon le nombre de parties montrées avant lui.
-    val suites = (0..parties.size).map { n ->
-        if (n == 0 || morceau.nbParties <= n) texteFiche(morceau, n) else stringResource(R.string.bibliotheque_autres_parties, morceau.nbParties - n)
-    }
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val densite = LocalDensity.current
-        val n = remember(textes, suites, maxWidth, densite, style) {
-            fun largeur(texte: String): Dp = with(densite) { max(ButtonDefaults.MinWidth, mesureur.measure(texte, style, maxLines = 1).size.width.toDp() + MARGE_COTES * 2 + 1.dp) }
-            val largeurs = textes.map { largeur(it) + ECART }
-            // On retire des boutons par la fin jusqu'à ce que tout tienne ; ma partie, la première, part en dernier.
-            (parties.size downTo 1).firstOrNull { n -> largeurs.take(n).fold(largeur(suites[n]), Dp::plus) <= maxWidth } ?: 0
+internal fun largeursPastilles(parties: List<PartieBouton>, style: TextStyle): List<Dp> {
+    val mesureur = rememberTextMeasurer(cacheSize = 32)
+    val densite = LocalDensity.current
+    return remember(parties, style, densite) {
+        parties.map { p ->
+            val texte = with(densite) { mesureur.measure(p.libelle, style, maxLines = 1).size.width.toDp() } + 1.dp
+            max(48.dp, texte + (MARGE_TEXTE + DEMI_ECART) * 2 + if (p.presente) 0.dp else TAILLE_NUAGE + 4.dp)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(ECART)) {
-            for (p in parties.take(n)) BoutonPartie(p, morceau.archive, surOuvrir)
-            BoutonFiche(morceau, suites[n], surFiche)
+    }
+}
+
+/** Une rangée du tableau des grands écrans : une case par instrument, de la largeur de sa colonne. */
+@Composable
+internal fun CasesInstruments(cases: List<CaseInstrument>, largeurs: List<Dp>, oeuvre: String, surOuvrir: (String) -> Unit, surPlus: () -> Unit) {
+    for ((case, largeur) in cases.zip(largeurs)) {
+        when (case) {
+            is CaseInstrument.Partie -> PastillePartie(case.partie, surOuvrir, Modifier.width(largeur), grande = true)
+            is CaseInstrument.Plus -> PastillePlus(case.nombre, oeuvre, surPlus, Modifier.width(largeur), grande = true)
+            CaseInstrument.Vide -> Box(Modifier.width(largeur))
         }
     }
 }

@@ -321,6 +321,13 @@ class ClientApi(
 
     fun cheminMiniature(sha256: String, page: Int, largeur: Int) = "/fichiers/$sha256/pages/$page.jpg?largeur=$largeur"
 
+    /**
+     * Le haut d'une page, cadré sur le titre et les premières portées (§6.1), tournée comme dans le lecteur. Un NAS plus
+     * ancien ignore `cadre` et répond la page entière.
+     */
+    fun cheminMiniatureTitre(sha256: String, page: Int, rotation: Int) =
+        "/fichiers/$sha256/pages/$page.jpg?cadre=titre" + if (rotation == 0) "" else "&rotation=$rotation"
+
     // --- Imports, application, journal ---
 
     /** POST /api/v1/imports : un fichier par requête (§12.11). 200 si cet uuid existait déjà. */

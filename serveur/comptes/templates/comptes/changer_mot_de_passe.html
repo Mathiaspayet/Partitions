@@ -6,8 +6,7 @@
 <div class="entete-page">
   <div>
     <h1>Choisissez votre mot de passe</h1>
-    <p class="sous-titre">Vous vous êtes connecté avec un mot de passe provisoire. Choisissez-en un
-       nouveau, que vous seul connaîtrez, pour continuer.</p>
+    <p class="sous-titre">Il remplace votre mot de passe provisoire.</p>
   </div>
 </div>
 {% else %}
@@ -17,19 +16,14 @@
   <li><a href="{% url 'comptes:comptes' %}">Comptes</a></li>{% endif %}
   <li><span aria-current="page">Mot de passe</span></li>
 </ol></nav>
-<div class="entete-page">
-  <div>
-    <h1>Changer mon mot de passe</h1>
-    <p class="sous-titre">Au moins 10 caractères. Une phrase courte que vous retenez facilement fait un bon mot de passe.</p>
-  </div>
-</div>
+<div class="entete-page"><h1>Changer mon mot de passe</h1></div>
 {% endif %}
 <div class="carte">
   <form method="post" class="formulaire">
     {% csrf_token %}
     {% include "web/_formulaire.html" with formulaire=form refus="Votre mot de passe n'a pas changé : corrigez ce qui est en rouge, puis recommencez." %}
     <div class="actions-formulaire">
-      <button type="submit" class="bouton">Enregistrer le mot de passe</button>
+      <button type="submit" class="bouton">Enregistrer</button>
       {% if oblige %}
       <button type="submit" form="formulaire-deconnexion" class="bouton discret">Se déconnecter</button>
       {% else %}

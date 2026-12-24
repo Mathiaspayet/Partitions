@@ -6,7 +6,8 @@ l'API des tablettes l'appelle après le contrôle du jeton, le lecteur web (lect
 /fichiers/…) après le contrôle de la session. Fonctions réutilisables :
 
     servir_fichier(request, sha256, pour=compte)          le PDF d'empreinte sha256 (Range, ETag…)
-    servir_miniature(request, sha256, page, pour=compte)  JPEG d'une page, ?largeur=200|400|800|1600
+    servir_miniature(request, sha256, page, pour=compte)  JPEG d'une page, ?largeur=200|400|800|1600, ou de son
+                                                          titre, ?cadre=titre[&rotation=90][&zone=0-510]
     servir(request, flux, taille, etag, type)     le cœur : un fichier déjà ouvert, avec Range
 
 Un PDF que ce compte ne voit pas (bibliotheque.droits) répond comme un PDF inconnu : 404 « fichier_introuvable ».
@@ -350,28 +351,39 @@ def servir_fichier(request, sha256, *, pour):
 # ---------------------------------------------------------------------------
 
 
+def _miniature_demandee(parametres, page):
+    """
+    (nom, fonction(sha256) -> chemin) de la miniature que demande l'adresse : la page entière à ?largeur=, ou le haut de
+    la page cadré sur son titre, à l'endroit (?cadre=titre&rotation=90&zone=0-510). Lève ValueError, au message affichable.
+    """
+    cadre = parametres.get("cadre")
+    if cadre is None:
+        largeur = parametres.get("largeur", "400")
+        if largeur not in map(str, miniatures.LARGEURS):
+            choix = ", ".join(map(str, miniatures.LARGEURS))
+            raise ValueError(f"Largeur de miniature refusée : choisir parmi {choix} pixels.")
+        return f"{page}-{largeur}", lambda sha256: miniatures.miniature(sha256, page, int(largeur))
+    if cadre != "titre":
+        raise ValueError("Cadre de miniature refusé : le seul connu est « titre ».")
+    rotation, zone = miniatures.lire_cadre(parametres.get("rotation", ""), parametres.get("zone", ""))
+    return miniatures.nom_titre(page, rotation, zone), lambda sha256: miniatures.miniature_titre(sha256, page, rotation, zone)
+
+
 def servir_miniature(request, sha256, page, *, pour):
     """
-    JPEG de la page « page » (0 = première) à la largeur ?largeur= (200, 400, 800 ou 1600 ; 400 par
-    défaut), calculé une fois puis lu dans le cache (bibliotheque.miniatures).
+    JPEG de la page « page » (0 = première), calculé une fois puis lu dans le cache (bibliotheque.miniatures) : entière,
+    à la largeur ?largeur= (200, 400, 800 ou 1600 ; 400 par défaut), ou son titre, ?cadre=titre (560 × 728).
     """
-    sha256 = (sha256 or "").lower()
+    sha256, page = (sha256 or "").lower(), int(page)
     refus = _refus(sha256, pour)
     if refus is not None:
         return refus
-    largeur_texte = request.GET.get("largeur", "400")
     try:
-        largeur = int(largeur_texte)
-    except ValueError:
-        largeur = -1
-    if largeur not in miniatures.LARGEURS:
-        return reponse_sans_code(
-            f"Largeur de miniature refusée : choisir parmi {', '.join(map(str, miniatures.LARGEURS))} pixels.",
-            400,
-            cause=f"largeur={largeur_texte!r}",
-        )
+        nom, fabriquer = _miniature_demandee(request.GET, page)
+    except ValueError as erreur:
+        return reponse_sans_code(str(erreur), 400, cause=f"miniature demandée avec {request.GET.urlencode()[:200]!r}")
     try:
-        chemin = miniatures.miniature(sha256, int(page), largeur)
+        chemin = fabriquer(sha256)
     except Fichier.DoesNotExist:
         return reponse_erreur("fichier_introuvable", cause=f"aucun Fichier {sha256}")
     except miniatures.PageIntrouvable as erreur:
@@ -386,13 +398,13 @@ def servir_miniature(request, sha256, page, *, pour):
             entetes={"Retry-After": RETRY_AFTER_INDISPONIBLE},
             niveau=logging.WARNING,
         )
-    etag = f'"{sha256}-{int(page)}-{largeur}"'
+    etag = f'"{sha256}-{nom}"'
     if _etag_correspond(request.META.get("HTTP_IF_NONE_MATCH"), etag):
         reponse = HttpResponse(status=304)
     else:
         reponse = FileResponse(open(chemin, "rb"), content_type="image/jpeg")
     reponse["ETag"] = etag
-    # Une miniature ne change jamais pour une empreinte, une page et une largeur données.
+    # Une miniature ne change jamais pour une empreinte et un nom (page, largeur ou cadre, rotation, zone) donnés.
     reponse["Cache-Control"] = "private, max-age=604800"
     return reponse
 

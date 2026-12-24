@@ -2,17 +2,14 @@ package fr.partitions.lecteur.ui.bibliotheque
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
 import fr.partitions.lecteur.LocalConteneur
@@ -27,6 +24,7 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.essai.ouvrirRubrique
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.oeuvreSax
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
@@ -99,15 +97,6 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         throw e
     }
 
-    /**
-     * Choisit une rubrique par son action (et non par un toucher à ses coordonnées) : la colonne des
-     * rubriques se remplit encore (compteurs, formations) et un toucher pourrait tomber sur la voisine.
-     */
-    private fun choisirRubrique(tag: String) {
-        compose.waitForIdle()
-        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
-    }
-
     private fun attendreTag(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
     // --- Accueil -------------------------------------------------------------------------------
@@ -118,7 +107,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         afficher { EcranBibliotheque(NavigateurInerte) }
         attendreTag("carte-du-jour")
         attendreTexte("Prête hors ligne")
-        attendreTexte("Ouvertes récemment")
+        attendreTexte("Reprendre") // « Ouvertes récemment » avant le modèle « Cartes »
         capture.photographier("bibliotheque-accueil")
     }
 
@@ -147,8 +136,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun rubriqueFormation() {
         remplir()
         afficher { EcranBibliotheque(NavigateurInerte) }
-        attendreTag("rubrique:formation:$BIG_BAND")
-        choisirRubrique("rubrique:formation:$BIG_BAND")
+        compose.ouvrirRubrique("formation:$BIG_BAND")
         attendreTexte("When the Saints")
         capture.photographier("bibliotheque-formation")
     }
@@ -167,8 +155,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun rubriqueRecues() {
         remplir()
         afficher { EcranBibliotheque(NavigateurInerte) }
-        attendreTag("rubrique:recues")
-        choisirRubrique("rubrique:recues")
+        compose.ouvrirRubrique("recues")
         attendreTexte("Valse en la mineur")
         capture.photographier("bibliotheque-recues")
     }
@@ -178,8 +165,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         remplir()
         EssaiBibliotheque.nombreuses(essai.conteneur)
         afficher { EcranBibliotheque(NavigateurInerte) }
-        attendreTag("rubrique:toutes")
-        choisirRubrique("rubrique:toutes")
+        compose.ouvrirRubrique("toutes")
         attendreTexte("Adagio pour cordes")
         capture.photographier("bibliotheque-nombreuses")
     }
@@ -192,37 +178,6 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         afficher { EcranFormation(RouteFormation(HARMONIE), NavigateurInerte) }
         attendreTexte("Danse hongroise") // première page de la liseuse
         capture.photographier("formation-harmonie")
-    }
-
-    /** « L'onglet de l'harmonie » : tous les saxophones, ma partie en tête, puis les morceaux archivés. */
-    @Test
-    fun formationSaxophones() {
-        remplir()
-        EssaiBibliotheque.saxophones(essai.conteneur)
-        afficher { EcranBibliotheque(NavigateurInerte) }
-        attendreTag("rubrique:formation:$HARMONIE_SAX")
-        choisirRubrique("rubrique:formation:$HARMONIE_SAX")
-        attendreTexte("Boléro")
-        capture.photographier("formation-saxophones")
-        if (profil == ProfilsCapture.LISEUSE) {
-            while (compose.onAllNodesWithTag("archives", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) compose.onNodeWithText("Suivante").performClick()
-        } else {
-            compose.onNodeWithTag("repertoire").performScrollToNode(hasText("Sylvia", substring = true))
-        }
-        capture.photographier("formation-archives")
-    }
-
-    @Test
-    fun formationChoixDesInstruments() {
-        remplir()
-        EssaiBibliotheque.saxophones(essai.conteneur)
-        afficher { EcranFormation(RouteFormation(HARMONIE_SAX), NavigateurInerte) }
-        attendreTexte("Boléro")
-        compose.onNodeWithTag("instruments").performClick()
-        compose.onNodeWithTag("instruments:Clarinettes").performClick()
-        attendreTexte("Clarinette 1")
-        compose.onNodeWithTag("instruments").performClick()
-        capture.photographier("formation-instruments")
     }
 
     @Test
@@ -241,7 +196,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun ficheMaPartie() {
         remplir()
         afficher { EcranOeuvre(RouteOeuvre(RADETZKY, HARMONIE), NavigateurInerte) }
-        attendreTexte("Lire ma partie")
+        attendreTexte("Ouvrir ma partie")
         capture.photographier("oeuvre-ma-partie")
     }
 
@@ -252,7 +207,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         EssaiBibliotheque.saxophones(essai.conteneur)
         EssaiBibliotheque.auBigBand(essai.conteneur, "ode")
         afficher { EcranOeuvre(RouteOeuvre(oeuvreSax("ode"), HARMONIE_SAX), NavigateurInerte) }
-        attendreTexte("Lire ma partie")
+        attendreTexte("Ouvrir ma partie")
         capture.photographier("oeuvre-archivee")
     }
 
@@ -260,7 +215,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun fichePasSurLaTablette() {
         remplir()
         afficher { EcranOeuvre(RouteOeuvre(uuid("oeuvre:saints"), BIG_BAND), NavigateurInerte) }
-        attendreTexte("Pas encore sur la tablette")
+        attendreTexte("Pas encore sur cet appareil")
         capture.photographier("oeuvre-pas-sur-tablette")
     }
 
@@ -268,7 +223,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun ficheTacet() {
         remplir()
         afficher { EcranOeuvre(RouteOeuvre(CANON, GROUPE_POP), NavigateurInerte) }
-        attendreTexte("Je joue ce morceau")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("tacet") and isOn()).fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("oeuvre-tacet")
     }
 

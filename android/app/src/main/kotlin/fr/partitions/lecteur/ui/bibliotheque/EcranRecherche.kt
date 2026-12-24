@@ -20,17 +20,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.EnvoiImport
 import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
+import fr.partitions.lecteur.ui.composants.ChampRecherche
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.instantDuJour
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Instant
 
 /** Un résultat de recherche : une œuvre de la bibliothèque, ou une partition reçue pas encore rangée. */
@@ -77,8 +83,9 @@ fun ResultatsRecherche(
         }
         LigneCompte(pluralStringResource(R.plurals.bibliotheque_resultats, resultats.size, resultats.size))
         BoxWithConstraints(Modifier.weight(1f)) {
-            val parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)
-            ListeAdaptee(resultats, cle = { it.cle }, parPage = parPage) { r ->
+            // Une partition reçue garde sa ligne ordinaire, plus haute que celle d'un morceau : la page compte la plus haute.
+            val parPage = lignesParPage(maxHeight, max(hauteurFixe(2), hauteurLigne) + 4.dp)
+            ListeAdaptee(resultats, cle = { it.cle }, parPage = parPage, separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { r ->
                 when (r) {
                     is Resultat.Oeuvre -> LigneOeuvre(
                         oeuvre = r.oeuvre,
@@ -86,6 +93,8 @@ fun ResultatsRecherche(
                         surOuvrir = { ouvrirOeuvre(navigateur, r.oeuvre, null) },
                         surFiche = { navigateur.aller(RouteOeuvre(r.oeuvre.uuid, null)) },
                         surFavori = { basculerFavori(conteneur, portee, r.oeuvre.uuid, !r.oeuvre.favori) },
+                        surNouvelleSetlist = { navigateur.aller(RouteEditionSetlist(oeuvre = r.oeuvre.uuid)) },
+                        nbParties = parOeuvre[r.oeuvre.uuid].orEmpty().size,
                     )
                     is Resultat.Recue -> LigneRecue(r.recue, maintenant, navigateur)
                 }
@@ -108,7 +117,7 @@ fun EcranRecherche(navigateur: Navigateur) {
     // null : pas encore lues ; de retour sur une recherche, jamais « Rien ne correspond » à tort (§12.9).
     val recuesLues by remember(source) { source.recues() }.collectAsState(initial = null)
     var texte by rememberSaveable { mutableStateOf("") }
-    val maintenant = remember { conteneur.horloges.maintenant() }
+    val maintenant = instantDuJour()
     val focus = remember { FocusRequester() }
     EcranAvecBarre(
         titre = stringResource(R.string.bibliotheque_titre_recherche),
@@ -116,7 +125,7 @@ fun EcranRecherche(navigateur: Navigateur) {
         modifier = Modifier.testTag("ecran:Rechercher"),
     ) {
         Column(Modifier.fillMaxSize()) {
-            ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
+            ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = margeCartes, vertical = 8.dp).focusRequester(focus))
             val liste = oeuvres
             val recues = recuesLues
             when {

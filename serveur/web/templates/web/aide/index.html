@@ -1,13 +1,10 @@
 {% extends "web/page.html" %}
 {% block titre %}Aide{% endblock %}
 {% block contenu %}
-<div class="entete-page"><div>
-  <h1>Aide</h1>
-  <p class="sous-titre">Des guides courts, pas à pas. Les mêmes textes sont dans l'appli de la tablette, lisibles sans réseau.</p>
-</div></div>
-<ul class="grille-cartes section">
+<div class="entete-page"><h1>Aide</h1></div>
+<ul class="lot sujets-aide">
   {% for sujet in sujets %}{% if sujet.existe %}
-  <li><a class="carte lien carte-aide" href="{% url 'web:aide_sujet' sujet.slug %}"><span class="numero-aide">{{ forloop.counter }}</span><span class="titre-formation">{{ sujet.titre }}</span></a></li>
+  <li><a class="entree" href="{% url 'web:aide_sujet' sujet.slug %}"><span class="texte"><span class="titre">{{ sujet.titre }}</span></span>{% icone "chevron_droite" %}</a></li>
   {% endif %}{% endfor %}
 </ul>
 {% endblock %}

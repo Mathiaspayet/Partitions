@@ -87,12 +87,7 @@ class EcranAideTest(private val profil: ProfilsCapture) {
         val source = SourceAide(ApplicationProvider.getApplicationContext<Context>().assets)
         val sujets = source.sujets()
         assertEquals(SourceAide.ORDRE, sujets.map { it.sujet })
-        val tablettes = sujets.single { it.sujet == "tablettes" }
-        assertEquals("Relier une tablette", tablettes.titre)
-        assertEquals(
-            "L'appli Partitions garde sur la tablette tout ce qu'il faut pour jouer, même sans réseau : vos parties, celles de vos setlists à venir et vos annotations.",
-            tablettes.resume,
-        )
+        assertEquals("Relier une tablette", sujets.single { it.sujet == "tablettes" }.titre)
         assertEquals("Le mode scène", source.page("scene")!!.titre)
         assertNull(source.page("inconnu"))
         assertNull(source.page("../aide/scene"))

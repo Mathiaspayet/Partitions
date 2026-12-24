@@ -3,8 +3,8 @@ package fr.partitions.lecteur.aide
 import android.content.res.AssetManager
 import java.io.IOException
 
-/** Un sujet de la liste de l'aide. `resume` : la première phrase de la page. */
-data class SujetAide(val sujet: String, val titre: String, val resume: String)
+/** Un sujet de la liste de l'aide. */
+data class SujetAide(val sujet: String, val titre: String)
 
 /**
  * Les pages d'aide embarquées dans l'APK (les fichiers `.md` de `assets/aide`, copiés depuis `aide/` du dépôt à la
@@ -29,7 +29,7 @@ class SourceAide(private val assets: AssetManager) {
             .map { it.removeSuffix(".md") }
             .filter { MarkdownAide.SUJET.matches(it) }
         val tries = presents.sortedWith(compareBy({ ORDRE.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it }))
-        return tries.mapNotNull { s -> page(s)?.let { SujetAide(s, it.titre, resume(it)) } }
+        return tries.mapNotNull { s -> page(s)?.let { SujetAide(s, it.titre) } }
     }
 
     /** Une page, ou null si le sujet n'existe pas. */
@@ -41,13 +41,5 @@ class SourceAide(private val assets: AssetManager) {
             return null
         }
         return MarkdownAide.lire(sujet, texte)
-    }
-
-    /** La première phrase du premier paragraphe. */
-    private fun resume(page: PageAide): String {
-        val premier = page.blocs.firstOrNull { it is BlocAide.Paragraphe } as BlocAide.Paragraphe? ?: return ""
-        val texte = MarkdownAide.texte(premier.texte)
-        val fin = Regex("[.!?](\\s|$)").find(texte)?.range?.first
-        return if (fin != null) texte.substring(0, fin + 1) else texte
     }
 }

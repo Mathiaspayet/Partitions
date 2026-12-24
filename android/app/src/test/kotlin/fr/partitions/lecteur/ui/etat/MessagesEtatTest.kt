@@ -7,6 +7,7 @@ import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
 import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
+import fr.partitions.lecteur.ui.navigation.RouteRubrique
 import fr.partitions.noyau.synchro.EtatSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class MessagesEtatTest {
     @Test
     fun `jeton refuse ou cle perdue, relier de nouveau, avant tout le reste`() {
         val m = principal(relie.copy(jetonRefuse = true, majRequise = true), rejets = 3)!!
-        assertEquals("Tablette déconnectée du NAS : la ré-appairer.", m.texte)
+        assertEquals("Tablette déconnectée du NAS : reliez-la de nouveau.", m.texte)
         assertEquals(TonBandeau.ATTENTION, m.ton)
         assertEquals(RouteAppairage(), m.route)
         // Jeton illisible (clé du Keystore perdue) alors que la tablette connaît son compte : pareil.
@@ -57,6 +58,7 @@ class MessagesEtatTest {
     fun `ordre, mise a jour, place, rejets, annotations anciennes, garde-fou, NAS eteint`() {
         assertEquals(RouteMiseAJour, principal(relie.copy(majRequise = true), place = 10)!!.route)
         assertEquals("Place insuffisante : il manque 1,2 Go. Libérez de la place sur la tablette ou gardez moins de partitions.", principal(place = 1_150_000_000, rejets = 2)!!.texte)
+        assertEquals("là où la place se libère", RouteRubrique("TABLETTE"), principal(place = 10)!!.route)
         assertEquals("2 modifications refusées par le NAS : elles restent gardées sur la tablette.", principal(rejets = 2, anciennes = 1)!!.texte)
         assertEquals("1 modification refusée par le NAS : elle reste gardée sur la tablette.", principal(rejets = 1)!!.texte)
         assertEquals("3 annotations pas encore envoyées au NAS.", principal(anciennes = 3)!!.texte)
@@ -80,11 +82,12 @@ class MessagesEtatTest {
 
     @Test
     fun `textes de la file d attente`() {
-        assertEquals("Tout est envoyé au NAS.", MessagesEtat.enAttente(0))
-        assertEquals("1 modification de cette tablette pas encore envoyée au NAS.", MessagesEtat.enAttente(1))
-        assertEquals("4 modifications de cette tablette pas encore envoyées au NAS.", MessagesEtat.enAttente(4))
-        assertEquals("2 annotations de Sacha en attente : elles partiront quand la tablette sera reliée au compte de Sacha.", MessagesEtat.enAttenteDe(2, "Sacha"))
-        assertEquals("1 annotation de Sacha en attente : elle partira quand la tablette sera reliée au compte de Sacha.", MessagesEtat.enAttenteDe(1, "Sacha"))
+        // Sous le titre « À envoyer » ; pour l'autre compte, la ligne grise ajoute « À envoyer avec le compte de Sacha ».
+        assertEquals("Tout est envoyé au NAS", MessagesEtat.enAttente(0))
+        assertEquals("1 modification", MessagesEtat.enAttente(1))
+        assertEquals("4 modifications", MessagesEtat.enAttente(4))
+        assertEquals("2 annotations de Sacha", MessagesEtat.enAttenteDe(2, "Sacha"))
+        assertEquals("1 annotation de Sacha", MessagesEtat.enAttenteDe(1, "Sacha"))
         assertEquals("Annotation", MessagesEtat.libelleType("annotation"))
         assertEquals("Morceau archivé", MessagesEtat.libelleType("morceau_archive"))
         assertEquals("Modification", MessagesEtat.libelleType("inconnu"))
@@ -96,6 +99,9 @@ class MessagesEtatTest {
         assertEquals("aujourd'hui à 19 h 00", Formats.moment(maintenant, maintenant, paris))
         assertEquals("hier à 9 h 05", Formats.moment(Instant.parse("2026-12-20T08:05:00Z"), maintenant, paris))
         assertEquals("le 12 décembre à 21 h 30", Formats.moment(Instant.parse("2026-12-12T20:30:00Z"), maintenant, paris))
+        // Une synchronisation de l'été dernier porte son année, pour ne pas la croire récente.
+        assertEquals("le 1er décembre à 9 h 05", Formats.moment(Instant.parse("2026-12-01T08:05:00Z"), maintenant, paris))
+        assertEquals("le 14 juillet 2025 à 22 h 00", Formats.moment(Instant.parse("2025-07-14T20:00:00Z"), maintenant, paris))
         assertEquals("850 Mo", Formats.taille(850_000_000))
         assertEquals("1 Mo", Formats.taille(1))
         assertEquals("1,3 Go", Formats.taille(1_300_000_000))

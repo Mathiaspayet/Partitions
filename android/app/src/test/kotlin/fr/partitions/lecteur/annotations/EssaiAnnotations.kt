@@ -12,6 +12,8 @@ import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.MoteurPdfImages
 import fr.partitions.lecteur.essai.PdfEssai
+import fr.partitions.lecteur.lecture.ThemesLecture
+import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.noyau.Contrats
 import fr.partitions.noyau.arr
 import fr.partitions.noyau.double
@@ -158,7 +160,8 @@ fun LecteurEssai(
         }
         val image = remember(page) { EssaiAnnotations.rendu(pdf, page, l, h).asImageBitmap() }
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Color(0xFFD9D6CF))
+            // Autour de la page, comme dans le lecteur.
+            drawRect(Color(ThemesLecture.fond(ThemeLecture.ORIGINAL)))
             val r = page.rectangleEcran
             clipRect(r.left, r.top, r.right, r.bottom) { drawImage(image) }
         }

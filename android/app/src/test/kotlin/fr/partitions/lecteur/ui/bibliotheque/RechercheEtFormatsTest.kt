@@ -1,6 +1,5 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
-import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -70,6 +69,21 @@ class RechercheEtFormatsTest {
     }
 
     @Test
+    fun `une apostrophe ne gene jamais`() {
+        val titres = listOf("L'Homme du phare", "J’veux danser", "Un homme et une barque", "Marche pour l'homme pressé", "Jeux d'enfants", "L'Été des marins", "Marche")
+        fun trouve(texte: String) = Recherche.filtrer(titres, texte, titre = { it })
+        val hommes = setOf("L'Homme du phare", "Un homme et une barque", "Marche pour l'homme pressé")
+        assertEquals(hommes, trouve("homme").toSet())
+        assertEquals("celui qui commence ainsi d'abord", "L'Homme du phare", trouve("l'homme").first())
+        assertEquals(hommes, trouve("l’homme").toSet())
+        assertEquals("l'apostrophe est oubliée", listOf("L'Homme du phare", "Marche pour l'homme pressé"), trouve("lhomme"))
+        for (texte in listOf("jveux", "j'veux", "J’VEUX", "j veux", "veux")) assertEquals(texte, listOf("J’veux danser"), trouve(texte))
+        assertEquals(listOf("L'Été des marins"), trouve("ete"))
+        assertEquals(listOf("L'Été des marins"), trouve("lete"))
+        assertEquals("dès la première lettre", setOf("L'Homme du phare", "L'Été des marins", "Marche pour l'homme pressé"), trouve("l").toSet())
+    }
+
+    @Test
     fun `heures, jours et moments en francais`() {
         assertEquals("20 h 30", Formats.heure("20:30"))
         assertEquals("20 h", Formats.heure("20:00"))
@@ -92,12 +106,5 @@ class RechercheEtFormatsTest {
         assertEquals("le 18 décembre à 21 h 15", Formats.moment(Instant.parse("2026-12-18T20:15:00Z"), maintenant, paris))
         assertEquals("le 18 décembre 2025 à 21 h 15", Formats.moment(Instant.parse("2025-12-18T20:15:00Z"), maintenant, paris))
         assertNull(Formats.instant("pas une date"))
-    }
-
-    @Test
-    fun `couleurs des formations`() {
-        assertEquals(Color(0xFF1F3A5F), lireCouleur("#1F3A5F"))
-        assertNull(lireCouleur("bleu"))
-        assertNull(lireCouleur(""))
     }
 }

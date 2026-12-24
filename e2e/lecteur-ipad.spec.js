@@ -97,7 +97,7 @@ async function annotationsCreees(page, action) {
   return (await annotationsServeur(page)).filter((a) => !avant.has(a.uuid));
 }
 
-/** « Palette en haut » (ou en bas) est dans les options de la palette. */
+/** « Barre en haut » (ou en bas) est dans les options de la palette. */
 async function deplacerPalette(page) {
   await page.click("#bouton-options");
   await page.click("#bouton-palette");
@@ -261,7 +261,7 @@ test("iPad en portrait : la palette laisse libre le haut de la page, et se dépl
   expect(creees).toHaveLength(1);
   expect(creees[0].donnees.donnees.points[0][1]).toBeLessThan(0.2);
 
-  // « Palette en haut » : elle passe en haut, le bas de la page devient libre ; l'appareil s'en souvient.
+  // « Barre en haut » : elle passe en haut, le bas de la page devient libre ; l'appareil s'en souvient.
   await deplacerPalette(page);
   await expect(page.locator("#palette")).toHaveAttribute("data-position", "haut");
   const boite = await page.locator("#palette").boundingBox();

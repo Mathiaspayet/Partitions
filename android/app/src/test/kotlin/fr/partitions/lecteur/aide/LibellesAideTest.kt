@@ -61,6 +61,6 @@ class LibellesAideTest {
     @Test
     fun `le bouton d'aide de la rubrique Tablette mene a la page sur la place`() {
         assertEquals("tablette-pleine", Rubrique.TABLETTE.sujetAide)
-        assertEquals("reglages-tablette", Rubrique.AFFICHAGE.sujetAide)
+        assertEquals("reglages-tablette", Rubrique.LECTURE.sujetAide)
     }
 }

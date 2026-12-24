@@ -28,7 +28,7 @@ enum class IssueSynchro {
     TERMINEE,
     DEJA_EN_COURS, // une autre synchro tournait : celle-ci s'est arrêtée aussitôt
     SCENE, // mode scène : arrêt propre, rien n'est montré
-    JETON_REFUSE, // 401 : « Tablette déconnectée du NAS : la ré-appairer » ; rien n'est effacé
+    JETON_REFUSE, // 401 : « Tablette déconnectée du NAS : reliez-la de nouveau » ; rien n'est effacé
     MAJ_REQUISE, // version_app_minimale : la lecture continue, la synchro attend la mise à jour
     NAS_INJOIGNABLE, // éteint ou hors de portée : tout reste disponible hors ligne
     ERREUR,
@@ -846,7 +846,7 @@ class MoteurSynchro(
         try {
             if (modeScene()) return BilanSynchro(IssueSynchro.SCENE)
             if (depot.etat().jetonRefuse) {
-                return BilanSynchro(IssueSynchro.JETON_REFUSE, message = "Tablette déconnectée du NAS : la ré-appairer.")
+                return BilanSynchro(IssueSynchro.JETON_REFUSE, message = "Tablette déconnectée du NAS : reliez-la de nouveau.")
             }
             return bloc()
         } catch (e: Interrompue) {
@@ -860,7 +860,7 @@ class MoteurSynchro(
                     "Le NAS ne reconnaît plus cette tablette : synchronisation suspendue, rien n'a été effacé. " +
                         "Reliez-la de nouveau au NAS.",
                 )
-                return BilanSynchro(IssueSynchro.JETON_REFUSE, message = "Tablette déconnectée du NAS : la ré-appairer.")
+                return BilanSynchro(IssueSynchro.JETON_REFUSE, message = "Tablette déconnectée du NAS : reliez-la de nouveau.")
             }
             if (e.miseAJourRequise) {
                 depot.ecrireEtat(depot.etat().copy(majRequise = true))

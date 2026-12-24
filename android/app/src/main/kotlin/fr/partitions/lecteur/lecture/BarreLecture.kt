@@ -1,6 +1,7 @@
 package fr.partitions.lecteur.lecture
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -31,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +45,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +58,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -63,11 +68,28 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
+import fr.partitions.lecteur.ui.composants.BlocCarte
+import fr.partitions.lecteur.ui.composants.BoutonPas
+import fr.partitions.lecteur.ui.composants.Carte
+import fr.partitions.lecteur.ui.composants.ChoixSegments
+import fr.partitions.lecteur.ui.composants.FiletReglages
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.LocalMargePage
+import fr.partitions.lecteur.ui.composants.Option
+import fr.partitions.lecteur.ui.composants.PanneauFlottant
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.RangeePartagee
+import fr.partitions.lecteur.ui.reglages.TextesLecture
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.ecranBas
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.titreBloc
+import fr.partitions.lecteur.ui.theme.titreRangee
+import fr.partitions.lecteur.ui.theme.valeurRangee
 import fr.partitions.noyau.navigation.ModePage
 import fr.partitions.noyau.navigation.PreparationSetlist
 import kotlinx.coroutines.launch
@@ -106,7 +128,7 @@ fun BarreLecture(
             if (affichage.partie != null && affichage.pages.isNotEmpty()) {
                 BoutonBarre(R.string.lecture_page, panneau == Panneau.PAGE) { surPanneau(Panneau.PAGE) }
             }
-            if (surAnnoter != null) BoutonBarre(R.string.lecture_annoter, false, surAnnoter)
+            if (surAnnoter != null) BoutonBarre(R.string.lecture_annoter, false, surClic = surAnnoter)
         }
     }
 }
@@ -193,7 +215,7 @@ private fun CorpsBarre(
                     }
                 }
                 if (!etroit) boutons()
-                if (surScene != null) BoutonBarre(R.string.lecture_scene, false, surScene)
+                if (surScene != null) BoutonBarre(R.string.lecture_scene, false, accent = true, surClic = surScene)
             }
             // Téléphone tenu droit : le titre garde sa ligne, avec « Scène » ; les autres boutons passent dessous,
             // sur une seule ligne même en setlist (une seconde si le texte est agrandi) : la page n'a pas à
@@ -206,20 +228,22 @@ private fun CorpsBarre(
     }
 }
 
+/** Un bouton de la barre : à l'encre, teinté tant que son panneau est ouvert (noir plein sur liseuse). `accent` : « Scène ». */
 @Composable
-private fun BoutonBarre(texte: Int, choisi: Boolean, surClic: () -> Unit) {
+private fun BoutonBarre(texte: Int, choisi: Boolean, accent: Boolean = false, surClic: () -> Unit) {
     val etroit = ecranEtroit
+    val schema = MaterialTheme.colorScheme
+    val plein = choisi && estEink
     TextButton(
         onClick = surClic,
         modifier = Modifier.heightIn(min = 48.dp).then(if (etroit) Modifier.widthIn(min = 48.dp) else Modifier),
+        shape = LocalFormes.current.bouton,
         contentPadding = if (etroit) PaddingValues(horizontal = 6.dp) else ButtonDefaults.TextButtonContentPadding,
-    ) {
-        Text(
-            stringResource(texte),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (choisi) FontWeight.Bold else FontWeight.SemiBold,
-        )
-    }
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (plein) schema.primary else if (choisi) schema.primaryContainer else Color.Transparent,
+            contentColor = if (plein) schema.onPrimary else if (choisi) schema.onPrimaryContainer else if (accent) schema.primary else schema.onSurface,
+        ),
+    ) { Text(stringResource(texte), style = MaterialTheme.typography.labelLarge, fontWeight = Graisses.BOUTON) }
 }
 
 /** L'œuvre du morceau affiché (pour le sélecteur rapide), ou null. */
@@ -264,18 +288,14 @@ fun PanneauLecture(
     )
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = max(60.dp, sousLaBarre), end = 8.dp, start = 8.dp, bottom = 8.dp), contentAlignment = Alignment.TopEnd) {
         val hauteurMax = maxHeight
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
-            shadowElevation = if (estEink) 0.dp else 4.dp,
-            modifier = Modifier.widthIn(max = 460.dp).heightIn(max = hauteurMax).testTag("panneau-${panneau.name.lowercase()}"),
-        ) {
-            when (panneau) {
-                Panneau.AFFICHAGE -> PanneauAffichage(affichage, controleur, reglages)
-                Panneau.ALLER_A -> PanneauAllerA(affichage, controleur, surFermer)
-                Panneau.PARTIES -> PanneauParties(affichage, controleur, contenu, surChangerPartie, surFermer)
-                Panneau.PAGE -> PanneauPage(affichage, controleur, surEdition)
+        PanneauFlottant(Modifier.widthIn(max = 440.dp).heightIn(max = hauteurMax).testTag("panneau-${panneau.name.lowercase()}")) {
+            CompositionLocalProvider(LocalMargePage provides 18.dp) {
+                when (panneau) {
+                    Panneau.AFFICHAGE -> PanneauAffichage(affichage, controleur, reglages)
+                    Panneau.ALLER_A -> PanneauAllerA(affichage, controleur, surFermer)
+                    Panneau.PARTIES -> PanneauParties(affichage, controleur, contenu, surChangerPartie, surFermer)
+                    Panneau.PAGE -> PanneauPage(affichage, controleur, surEdition)
+                }
             }
         }
     }
@@ -286,28 +306,47 @@ private fun TitrePanneau(texte: String) {
     Text(
         texte,
         style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
     )
 }
 
-/** Une option à choisir (◉ / ○ : pas d'animation de bouton radio en e-ink). */
+/** Une ligne de panneau à toucher ; celle qu'on lit est teintée et cochée (noire sur liseuse). */
 @Composable
-private fun Option(texte: String, choisie: Boolean, surClic: () -> Unit) {
+private fun LignePanneau(titre: String, detail: String, courante: Boolean, actif: Boolean = true, numero: String? = null, surClic: () -> Unit) {
+    val n = LocalNuancier.current
+    val schema = MaterialTheme.colorScheme
+    val plein = courante && estEink
+    val encre = if (plein) schema.surface else if (courante) schema.onPrimaryContainer else if (actif) schema.onSurface else n.discret
+    val encre2 = if (plein) schema.surface else if (actif || courante) schema.onSurfaceVariant else n.discret
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.RadioButton, onClick = surClic)
-            .padding(horizontal = 16.dp),
+            .background(if (plein) schema.onSurface else if (courante) schema.primaryContainer else Color.Transparent)
+            .heightIn(min = 56.dp)
+            .clickable(enabled = actif, onClick = surClic)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (choisie) "◉" else "○", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text(texte, style = MaterialTheme.typography.bodyLarge, fontWeight = if (choisie) FontWeight.SemiBold else null)
+        if (numero != null) Text(numero, style = valeurRangee.chiffres, color = encre2, modifier = Modifier.widthIn(min = 34.dp))
+        Column(Modifier.weight(1f)) {
+            Text(titre, style = titreBloc, color = encre, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, style = valeurRangee, color = encre2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (courante) Icon(painterResource(R.drawable.accueil_coche), contentDescription = stringResource(R.string.lecture_en_cours), tint = encre, modifier = Modifier.size(22.dp))
     }
 }
 
-/** Mode de page et couleurs : réglages de la tablette (jamais synchronisés). */
+/** Une phrase d'explication dans un panneau. */
+@Composable
+private fun NotePanneau(texte: String, modifier: Modifier = Modifier) = Text(
+    texte,
+    style = valeurRangee,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+)
+
+/** Les pages et le papier : réglages de la tablette (jamais synchronisés). Tout est visible et se choisit d'un seul toucher, sans menu. */
 @Composable
 private fun PanneauAffichage(affichage: Affichage, controleur: ControleurLecture, reglages: ReglagesAppareil) {
     val portee = rememberCoroutineScope()
@@ -315,39 +354,50 @@ private fun PanneauAffichage(affichage: Affichage, controleur: ControleurLecture
     fun choisirMode(m: ModePage) = portee.launch { controleur.conteneur.reglages.modifier { it.copy(modePage = m) } }
     fun choisirTheme(t: ThemeLecture) = portee.launch { controleur.conteneur.reglages.modifier { it.copy(themeLecture = t) } }
     val mode = reglages.modePage
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-        TitrePanneau(stringResource(R.string.lecture_mode_de_page))
-        Option(stringResource(R.string.lecture_mode_une_page), mode.type == ModePage.UNE_PAGE) { choisirMode(ModePage(ModePage.UNE_PAGE)) }
-        Option(stringResource(R.string.lecture_mode_deux_pages), mode.type == ModePage.DEUX_PAGES && mode.avance != 2) {
-            choisirMode(ModePage(ModePage.DEUX_PAGES, 1))
+    Carte(Modifier.verticalScroll(rememberScrollState()), cadre = false) {
+        BlocCarte(stringResource(R.string.lecture_mode_de_page)) {
+            RangeePartagee(Modifier.fillMaxWidth().selectableGroup()) {
+                for ((type, icone) in TextesLecture.ICONES) TuileMode(type, icone, mode.type == type) { choisirMode(mode.copy(type = type)) }
+            }
+            // Une ligne, seulement si la page montrée n'est pas celle qu'on a choisie.
+            when {
+                mode.type != ModePage.DEFILEMENT && ecranBas -> NoteBloc(R.string.lecture_mode_ecran_bas, Modifier.testTag("mode-ecran-bas"))
+                mode.type == ModePage.DEUX_PAGES && affichage.mode.type != ModePage.DEUX_PAGES -> NoteBloc(R.string.lecture_mode_deux_pages_portrait)
+                mode.type == ModePage.DEFILEMENT && eink -> NoteBloc(R.string.lecture_mode_defilement_eink)
+            }
         }
-        Option(stringResource(R.string.lecture_mode_deux_pages_deux), mode.type == ModePage.DEUX_PAGES && mode.avance == 2) {
-            choisirMode(ModePage(ModePage.DEUX_PAGES, 2))
+        if (mode.type == ModePage.DEUX_PAGES) {
+            BlocCarte(stringResource(R.string.lecture_avance)) {
+                ChoixSegments(
+                    listOf(Option(1, stringResource(R.string.lecture_avance_une)), Option(2, stringResource(R.string.lecture_avance_deux))), mode.avance,
+                ) { choisirMode(mode.copy(avance = it)) }
+            }
         }
-        Option(stringResource(R.string.lecture_mode_demi_page), mode.type == ModePage.DEMI_PAGE) { choisirMode(ModePage(ModePage.DEMI_PAGE)) }
-        Option(
-            stringResource(if (eink) R.string.lecture_mode_defilement_eink else R.string.lecture_mode_defilement),
-            mode.type == ModePage.DEFILEMENT,
-        ) { choisirMode(ModePage(ModePage.DEFILEMENT)) }
-        if (mode.type == ModePage.DEUX_PAGES && affichage.mode.type != ModePage.DEUX_PAGES && !ecranBas) {
-            Text(
-                stringResource(R.string.lecture_mode_deux_pages_portrait),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+        BlocCarte(stringResource(R.string.lecture_theme), aide = if (eink) null else reglages.themeLecture.libelle) {
+            ChoixTheme(reglages.themeLecture) { choisirTheme(it) }
         }
-        if (mode.type != ModePage.DEFILEMENT && ecranBas) {
-            Text(
-                stringResource(R.string.lecture_mode_ecran_bas),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("mode-ecran-bas"),
-            )
-        }
-        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = LocalNuancier.current.ligne)
-        TitrePanneau(stringResource(R.string.lecture_theme))
-        for (t in ThemeLecture.entries) Option(t.libelle, reglages.themeLecture == t) { choisirTheme(t) }
+    }
+}
+
+@Composable
+private fun NoteBloc(texte: Int, modifier: Modifier = Modifier) =
+    Text(stringResource(texte), style = valeurRangee, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.padding(top = 10.dp))
+
+/** Une façon de montrer les pages : son dessin et son nom. */
+@Composable
+private fun TuileMode(type: String, icone: Int, choisi: Boolean, surClic: () -> Unit) {
+    val schema = MaterialTheme.colorScheme
+    val forme = LocalFormes.current.bouton
+    val plein = choisi && estEink
+    val encre = if (plein) schema.surface else if (choisi) schema.onPrimaryContainer else schema.onSurface
+    Column(
+        Modifier.clip(forme).background(if (plein) schema.onSurface else if (choisi) schema.primaryContainer else Color.Transparent)
+            .selectable(choisi, role = Role.RadioButton, onClick = surClic).testTag("mode:$type").heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(painterResource(icone), contentDescription = null, tint = encre, modifier = Modifier.size(24.dp))
+        Text(TextesLecture.court(type), style = MaterialTheme.typography.labelMedium, fontWeight = if (choisi) Graisses.FORT else Graisses.CHOIX, color = encre, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
 
@@ -358,47 +408,14 @@ private fun PanneauAllerA(affichage: Affichage, controleur: ControleurLecture, s
     Column {
         TitrePanneau(stringResource(R.string.lecture_aller_a_titre))
         ListePanneau(morceaux, cle = { it.cle }, parPage = 7, hauteurMax = 640.dp) { m ->
-            val courant = m.cle == affichage.element
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable {
-                        controleur.session.allerAElement(m.cle)
-                        surFermer()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            LignePanneau(
+                titre = m.titre.ifEmpty { m.motif },
+                detail = if (m.etat in PreparationSetlist.JOUABLES) m.libelle else m.motif,
+                courante = m.cle == affichage.element,
+                numero = PreparationSetlist.repere(m) ?: "—",
             ) {
-                Text(
-                    PreparationSetlist.repere(m) ?: "—",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.widthIn(min = 44.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        m.titre.ifEmpty { m.motif },
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (courant) FontWeight.Bold else null,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val detail = if (m.etat in PreparationSetlist.JOUABLES) m.libelle else m.motif
-                    if (detail.isNotEmpty()) {
-                        Text(
-                            detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (courant) {
-                    Text(stringResource(R.string.lecture_en_cours), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
+                controleur.session.allerAElement(m.cle)
+                surFermer()
             }
         }
     }
@@ -424,58 +441,29 @@ private fun PanneauParties(
         TitrePanneau(stringResource(R.string.lecture_parties_titre))
         val liste = parties ?: return@Column
         if (liste.isEmpty()) {
-            Text(
-                stringResource(R.string.lecture_parties_aucune),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(16.dp),
-            )
+            NotePanneau(stringResource(R.string.lecture_parties_aucune), Modifier.padding(bottom = 14.dp))
             return@Column
         }
         if (setlist != null) {
-            Text(
-                stringResource(R.string.lecture_parties_seance),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            NotePanneau(stringResource(R.string.lecture_parties_seance))
         }
         ListePanneau(liste, cle = { it.uuid }, parPage = 7, hauteurMax = 560.dp) { p ->
             val courante = p.uuid == affichage.partie?.uuid
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(enabled = p.presente && !courante) {
-                        if (setlist != null) {
-                            controleur.lirePartieDansSetlist(oeuvre, p.uuid)
-                            surFermer()
-                        } else {
-                            surChangerPartie(p.uuid)
-                        }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            LignePanneau(
+                titre = p.libelle,
+                detail = listOfNotNull(
+                    if (p.correspond) stringResource(R.string.lecture_parties_correspond) else null,
+                    if (!p.presente) stringResource(R.string.lecture_parties_absente) else null,
+                ).joinToString(" · "),
+                courante = courante,
+                actif = p.presente && !courante,
             ) {
-                val couleur = if (p.presente) MaterialTheme.colorScheme.onSurface else LocalNuancier.current.discret
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        p.libelle,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (courante) FontWeight.Bold else null,
-                        color = couleur,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val details = listOfNotNull(
-                        if (p.correspond) stringResource(R.string.lecture_parties_correspond) else null,
-                        if (!p.presente) stringResource(R.string.lecture_parties_absente) else null,
-                    )
-                    if (details.isNotEmpty()) {
-                        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LocalNuancier.current.discret)
-                    }
+                if (setlist != null) {
+                    controleur.lirePartieDansSetlist(oeuvre, p.uuid)
+                    surFermer()
+                } else {
+                    surChangerPartie(p.uuid)
                 }
-                if (courante) Text(stringResource(R.string.lecture_en_cours), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -496,10 +484,10 @@ private fun <T> ListePanneau(
     if (elements.size <= parPage) {
         // Défile si l'écran est trop bas (téléphone couché) : le dernier morceau reste atteignable.
         Column(defilementVertical().padding(vertical = 4.dp)) {
-            for (e in elements) {
+            elements.forEachIndexed { i, e ->
                 key(cle(e)) {
+                    if (i > 0) FiletReglages()
                     ligne(e)
-                    HorizontalDivider(thickness = LocalNuancier.current.bordure, color = LocalNuancier.current.ligne)
                 }
             }
         }
@@ -508,28 +496,26 @@ private fun <T> ListePanneau(
     }
 }
 
-/** Réglages de la page affichée (répétition) : rotation, rognage, ordre de lecture. */
+/** Réglages de la page affichée (répétition) : agrandir, rotation, rognage, ordre de lecture. */
 @Composable
 private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, surEdition: (EditionPage) -> Unit) {
     val partie = affichage.partie ?: return
     val page = affichage.pages.firstOrNull() ?: return
-    Column(defilementVertical().padding(bottom = 8.dp)) {
+    Column(defilementVertical()) {
         TitrePanneau(stringResource(R.string.lecture_page_titre, page.affichee.page + 1))
-        LigneZoom(affichage.zoom, controleur.session::cranZoom)
-        if (!partie.modifiable) {
-            Text(
-                stringResource(R.string.lecture_page_recue),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(16.dp),
-            )
-            return@Column
-        }
-        ActionPanneau(stringResource(R.string.lecture_tourner_page)) {
-            controleur.ecritures.rotation(partie.uuid, page.affichee.page, (page.affichee.rotation + 90) % 360)
-        }
-        ActionPanneau(stringResource(R.string.lecture_rogner_page)) { surEdition(EditionPage.Rognage(partie, page)) }
-        ActionPanneau(stringResource(R.string.lecture_ordre_lecture)) {
-            surEdition(EditionPage.Ordre(partie, affichage.nbPages ?: partie.nbPagesFiche))
+        Carte(cadre = false) {
+            LigneZoom(affichage.zoom, controleur.session::cranZoom)
+            if (!partie.modifiable) {
+                NotePanneau(stringResource(R.string.lecture_page_recue), Modifier.padding(vertical = 10.dp))
+            } else {
+                Rangee(stringResource(R.string.lecture_tourner_page), icone = R.drawable.ic_tourner, fin = {}) {
+                    controleur.ecritures.rotation(partie.uuid, page.affichee.page, (page.affichee.rotation + 90) % 360)
+                }
+                Rangee(stringResource(R.string.lecture_rogner_page), icone = R.drawable.ic_rogner) { surEdition(EditionPage.Rognage(partie, page)) }
+                Rangee(stringResource(R.string.lecture_ordre_lecture), icone = R.drawable.accueil_setlists) {
+                    surEdition(EditionPage.Ordre(partie, affichage.nbPages ?: partie.nbPagesFiche))
+                }
+            }
         }
     }
 }
@@ -538,42 +524,20 @@ private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, sur
 @Composable
 private fun LigneZoom(zoom: Zoom, surCran: (plus: Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(stringResource(R.string.lecture_zoom_titre), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        BoutonCran("−", R.string.lecture_zoom_moins, actif = zoom.cran(plus = false) != null, Modifier.testTag("zoom-moins")) { surCran(false) }
+        Text(stringResource(R.string.lecture_zoom_titre), style = titreRangee, modifier = Modifier.weight(1f))
+        BoutonPas("−", stringResource(R.string.lecture_zoom_moins), actif = zoom.cran(plus = false) != null, Modifier.testTag("zoom-moins")) { surCran(false) }
         Text(
             stringResource(R.string.lecture_zoom_pourcent, zoom.pourcent),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall.chiffres,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = 64.dp).testTag("zoom-pourcent"),
         )
-        BoutonCran("+", R.string.lecture_zoom_plus, actif = zoom.cran(plus = true) != null, Modifier.testTag("zoom-plus")) { surCran(true) }
+        BoutonPas("+", stringResource(R.string.lecture_zoom_plus), actif = zoom.cran(plus = true) != null, Modifier.testTag("zoom-plus")) { surCran(true) }
     }
-}
-
-@Composable
-private fun BoutonCran(signe: String, description: Int, actif: Boolean, modifier: Modifier, surClic: () -> Unit) {
-    val dit = stringResource(description)
-    TextButton(onClick = surClic, enabled = actif, modifier = modifier.size(56.dp, 48.dp).semantics { contentDescription = dit }) {
-        Text(signe, style = MaterialTheme.typography.headlineSmall)
-    }
-}
-
-@Composable
-private fun ActionPanneau(texte: String, surClic: () -> Unit) {
-    Text(
-        texte,
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = surClic)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    )
 }
 
 /**
@@ -584,12 +548,13 @@ private fun ActionPanneau(texte: String, surClic: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Modifier = Modifier, reduit: Boolean = false) {
-    val n = LocalNuancier.current
+    val schema = MaterialTheme.colorScheme
     val uneLigne = reduit && ecranEtroit && LocalDensity.current.fontScale <= 1.1f
     Surface(
-        color = n.accentFond,
-        contentColor = MaterialTheme.colorScheme.primary,
-        border = BorderStroke(n.bordure, if (estEink) MaterialTheme.colorScheme.outline else n.ligne),
+        color = LocalNuancier.current.doux,
+        contentColor = schema.onSurface,
+        // Sur liseuse le fond est blanc comme la page : un cadre l'en détache.
+        border = if (estEink) BorderStroke(LocalNuancier.current.bordure, schema.outline) else null,
         modifier = modifier.fillMaxWidth().testTag("proposition-scene"),
     ) {
         val question: @Composable (Modifier) -> Unit = { m ->
@@ -599,11 +564,11 @@ fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Mo
         }
         val marges = if (uneLigne) PaddingValues(horizontal = 6.dp) else ButtonDefaults.TextButtonContentPadding
         val reponses: @Composable () -> Unit = {
-            TextButton(onClick = surRefuser, contentPadding = marges, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(surRefuser, Modifier.heightIn(min = 48.dp), contentPadding = marges, colors = ButtonDefaults.textButtonColors(contentColor = schema.onSurfaceVariant)) {
                 Text(stringResource(R.string.lecture_pas_maintenant), style = MaterialTheme.typography.labelLarge)
             }
             TextButton(onClick = surEntrer, contentPadding = marges, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.lecture_entrer_scene), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.lecture_entrer_scene), style = MaterialTheme.typography.labelLarge, fontWeight = Graisses.ACTIF)
             }
         }
         if (uneLigne) {

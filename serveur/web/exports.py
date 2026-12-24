@@ -158,11 +158,11 @@ def livret_setlist(setlist_uuid, utilisateur, *, annotations=True):
 def livret_oeuvre(oeuvre_uuid, utilisateur, *, annotations=True):
     oeuvre = Oeuvre.objets_actifs.filter(uuid=oeuvre_uuid).first()
     if oeuvre is None:
-        raise ExportImpossible("Cette œuvre n'existe plus ou est à la corbeille.")
+        raise ExportImpossible("Ce morceau n'existe plus ou est à la corbeille.")
     compte = nom_compte(utilisateur)
     trouvee = Correspondances([oeuvre]).partie(utilisateur, oeuvre)
     if trouvee is None or trouvee == TACET:
-        raise ExportImpossible(f"Pas de partie de « {oeuvre.titre} » pour {compte} : choisissez-en une sur la fiche de l'œuvre.")
+        raise ExportImpossible(f"Pas de partie de « {oeuvre.titre} » pour {compte} : choisissez-en une sur la fiche du morceau.")
     morceau = morceau_partie(trouvee, utilisateur, titre=oeuvre.titre, annotations=annotations)
     contenu = livret.produire([morceau], titre_document=oeuvre.titre)
     ecrit = _ecrire(DOSSIER_LIVRETS, f"{timezone.localdate().isoformat()} {oeuvre.titre} - {compte}", contenu)

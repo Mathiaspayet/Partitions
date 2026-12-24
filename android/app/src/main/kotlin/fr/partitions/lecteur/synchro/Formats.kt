@@ -8,7 +8,7 @@ import java.util.Locale
 
 /** Mise en forme des nombres, tailles et dates pour l'affichage (français, sans jargon). */
 object Formats {
-    private val JOUR_MOIS = DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE)
+    private val MOIS = DateTimeFormatter.ofPattern("MMMM", Locale.FRANCE)
 
     /** « 1 partition », « 3 partitions ». */
     fun nombre(n: Int, singulier: String, pluriel: String = singulier + "s"): String = "$n ${if (n <= 1) singulier else pluriel}"
@@ -27,7 +27,7 @@ object Formats {
         return String.format(Locale.FRANCE, "%d h %02d", t.hour, t.minute)
     }
 
-    /** « aujourd'hui à 18 h 02 », « hier à 9 h 15 », « le 12 décembre à 9 h 15 ». */
+    /** « aujourd'hui à 18 h 02 », « hier à 9 h 15 », « le 1er décembre à 9 h 15 » ; avec l'année si ce n'est pas celle-ci. */
     fun moment(instant: Instant, maintenant: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
         val jour = instant.atZone(zone).toLocalDate()
         val ajd = maintenant.atZone(zone).toLocalDate()
@@ -35,7 +35,7 @@ object Formats {
         val date = when (ecart) {
             0L -> "aujourd'hui"
             1L -> "hier"
-            else -> "le " + JOUR_MOIS.format(jour)
+            else -> "le ${if (jour.dayOfMonth == 1) "1er" else jour.dayOfMonth} ${MOIS.format(jour)}" + if (jour.year == ajd.year) "" else " ${jour.year}"
         }
         return "$date à ${heure(instant, zone)}"
     }

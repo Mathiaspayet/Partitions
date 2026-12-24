@@ -68,7 +68,8 @@ tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa` (les modèles `eng` et `o
 `tesseract-ocr`). Le `Dockerfile` a deux étages : `sources` range le contexte (déjà filtré par la liste
 blanche) dans `/app` (contenu de `serveur/`, les trois scripts de `docker/` à la racine de `/app`,
 `contrats/`, `aide/` et `apk/` s'ils existent ; sans `.local`, `staticfiles` ni `__pycache__`), puis
-l'image finale le copie et lance `collectstatic`. Aucun nom de propriétaire dans le `Dockerfile` :
+l'image finale le copie et lance `collectstatic` : WhiteNoise sert alors ce seul dossier, `staticfiles/`, avec ses `.gz`
+(`WHITENOISE_USE_FINDERS` ne vaut que sans lui : développement, tests, e2e). Aucun nom de propriétaire dans le `Dockerfile` :
 l'étiquette `org.opencontainers.image.source` est ajoutée par la CI (`github.repository`).
 
 ## 2. Réglages
@@ -117,6 +118,8 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
 
 - `synchronous=FULL` : un envoi acquitté à la tablette survit à une coupure de courant.
 - Pas de `SECURE_SSL_REDIRECT` ni de HSTS dans Django.
+- Les pages HTML partent compressées (`web.compression.CompressionPagesMiddleware`), pour la 4G ; jamais un PDF, une
+  image, l'APK (servis par morceaux) ni l'API des tablettes.
 - Noms de cookies propres à Partitions : les cookies ne sont pas séparés par port (RFC 6265 §8.5), et
   à la maison `http://<IP du NAS>:8050` partage ses cookies avec les autres applis du NAS ouvertes par
   la même adresse ; avec `sessionid` et `csrftoken`, se connecter à une autre appli Django du NAS
@@ -365,7 +368,8 @@ la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
 hors des 14 plus récentes **et** datées (d'après leur nom) d'au moins 14 jours avant la plus récente (on
 garde donc toujours au moins 14 jours, cahier des charges E3, et toujours les 14 plus récentes ; les
 sauvegardes « avant restauration » et à la demande ne poussent rien dehors) ;
-(b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
+(b) `<DONNEES>/tmp/**` après 24 h, et `<DONNEES>/cache/**` pour ce qui n'a été ni lu ni écrit depuis 30 jours (les
+miniatures qui servent encore sont rajeunies par la tâche `miniatures`, §10.1 : elles ne partent jamais) ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
 essais d'appairage (`EssaiAppairage`) ou d'envoi (`EssaiEnvoi`) de plus d'un jour, adresses d'envoi de
@@ -1520,11 +1524,36 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 | `POST /api/v1/synchro` | Envoi des changements de la tablette (§6.4) : `{"horloge_envoi", "changements": [...]}` ; corps au-delà de 1 Mo ou plus de 200 changements → 413 `requete_trop_grosse`. |
 | `GET /api/v1/fichiers/<sha256>` | Le PDF (voir ci-dessous). |
 | `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?largeur=L` | Miniature d'une page (`n` à partir de 0), L ∈ {200, 400, 800, 1600}, 400 par défaut (cache serveur). `ETag: "<sha256>-<n>-<L>"`, `Cache-Control: private, max-age=604800`, 304 sur `If-None-Match`. Largeur refusée : 400 ; page hors du PDF : 404 sans code ; empreinte inconnue : 404 `fichier_introuvable` ; PDF absent ou illisible : 503 `fichier_indisponible` et une tâche `verification`. |
+| `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?cadre=titre[&rotation=R][&zone=A-B]` | Miniature « titre » : le haut de la page, du titre aux premières portées, sur toute sa largeur imprimée (voir ci-dessous) ; JPEG de 560 × 728 (10:13) en niveaux de gris, à montrer en « couvrir, aligné en haut ». R ∈ {0, 90, 180, 270}, la `rotation` de la page (§5.3) ; A-B : la partie de la page à montrer, en millièmes de sa largeur une fois à l'endroit (au moins 100, depuis l'un des bords, de dix en dix : le cache reste borné). `ETag: "<sha256>-<n>-titre[-r90][-z0-510]"` ; mêmes droits, cache et erreurs que la page entière ; `cadre`, `rotation` ou `zone` illisible : 400. Un serveur plus ancien ignore `cadre` et répond la page entière. |
 | `POST /api/v1/imports` | Multipart, **un fichier par requête** : `fichier`, `uuid` (uuid de l'Import, tiré par la tablette), `uuid_partie` (facultatif), `nom` → 201 `{"import": {"uuid", "etat", "nom"}}` ; si cet uuid existe déjà : 200 avec l'import existant, sans nouvelle copie. Appelle `importation.services.recevoir` (source `appli`). Taille annoncée au-delà de `PARTITIONS_TAILLE_MAX_FICHIER` + 1 Mo : 413 `fichier_trop_gros` avant lecture ; `uuid` pris par l'autre compte : 400 ; refus de l'import repris tels quels (413 `fichier_trop_gros`, 415, 400). |
 | `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier (`importation.services.parties_du_doublon`) : celles du `Fichier` (`doublon_de`) ou, cas habituel, celles de l'import qui l'avait déjà reçu (`doublon_import`), chacune remplacée par sa version courante (`remplacee_par`) ; une partie à la corbeille n'y figure pas. |
 | `GET /api/v1/application` | `{"version_code", "version_nom", "sha256", "taille"}`, lu dans `/app/apk/version.json` ; 404 `fichier_introuvable` si pas d'APK ou description incomplète. Dossier : réglage ou variable `PARTITIONS_APK`, sinon `<BASE_DIR>/apk` (`/app/apk` dans l'image). |
 | `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté, `ETag` = son SHA-256 annoncé, `Content-Disposition: attachment`. |
 | `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413 `requete_trop_grosse`) → `{"enregistres": n, "ignores": n}`. `niveau` ∈ `debug`, `info`, `attention`, `erreur` (sinon `info`) ; `message` coupé à 2 000 caractères ; `details` au-delà de 8 Ko remplacés par `{"tronque", "taille", "debut"}` ; `quand` illisible : heure de réception ; au plus 5 000 événements par appareil sur 24 h (les suivants sont ignorés et comptés). |
+
+**Miniature « titre »** (`bibliotheque/cadrage.py`, fonction pure `image_titre(image)`). Une page entière réduite à
+118 × 94 est un gris uniforme ; le haut de la page, sans ses marges, se reconnaît. La page est rendue (905 px de petit
+côté), tournée, limitée à `zone`, puis :
+- **Cadrée sur toute sa largeur imprimée** : portées, titre, instrument et compositeur, avec la même petite marge à gauche,
+  à droite et en haut (2,6 % du cadre). Le haut est celui du premier texte utile, jamais entamé : le titre (la plus grande
+  ligne au-dessus de la première portée, plutôt au centre) ou le texte juste au-dessus de lui (« Music by… »).
+- **Débarrassée des mentions de licence** : les petites lettres rouges, partout sur la page ; les petites lettres isolées loin
+  au-dessus du titre ou dans une marge, laissées hors du cadre. Retirées de la miniature, jamais du PDF. Un titre ou un
+  tampon en couleur reste, en gris. Une mention noire imprimée sous la dernière portée reste.
+- **Blanchie** : le papier, mesuré autour de chaque point, devient blanc (scan gris, papier jauni, photo ombrée). Les traits
+  sont foncés d'autant plus qu'ils sont pâles (2,2 fois au plus) : sinon les portées fines disparaissent à 118 px de large.
+  L'image est en niveaux de gris, déjà contrastée : **ne pas y ajouter de filtre de contraste**, qui effacerait les traits
+  fins ; la nuit, une simple inversion.
+- Le bord d'une feuille scannée et l'ombre du capot ne comptent pas. Page sans portée (paroles, grille, page de garde) :
+  toute la largeur imprimée. Feuille double pas encore coupée : la page qui porte le titre, à gauche ou à droite. Page trop
+  courte : du blanc dessous.
+- Le cadrage ne lève jamais d'exception : sans titre reconnu, c'est le haut de la page.
+- **Quelle page** : la première que montre la partie (`ordre_lecture[0]`, sinon 0), avec la `rotation` de
+  `Partie.pages` (`miniatures.premiere_page`). **`decoupe` ne donne pas de `zone`** : la page d'une feuille coupée par le
+  NAS ne montre déjà que sa moitié (CropBox, §5.6.8) ; la couper encore n'en garderait qu'un quart.
+- Comptez 60 ms de cadrage en plus du rendu (plusieurs fois plus sur le NAS) ; ensuite, le cache. Le worker les fabrique
+  d'avance (tâche `miniatures`, §10.1) ; l'app garde la main à la demande. Changer l'algorithme demande de changer le nom dans
+  `miniatures.nom_titre` (il est aussi l'ETag) : sinon les appareils gardent les anciennes images.
 
 **Service des fichiers** (`synchro/fichiers.py`, écrit à la main : Django ne gère pas `Range`). C'est
 le **seul** service des fichiers : l'API v1 l'appelle après le contrôle du jeton, le lecteur web
@@ -2133,15 +2162,21 @@ réinitialisation ou une réconciliation. Retrait d'un PDF sorti du périmètre 
 
 ### 7.4 Parties d'une famille d'instruments (`bibliotheque/familles.py`, `noyau`, `contrats/familles.json`)
 
-Sur la page d'une formation, sous chaque morceau : ma partie (§7.2), puis toutes celles de la famille que je
-joue dans cette formation (« tous les saxophones »), puis les grilles, lead sheets et paroles sans instrument. Un
-petit sélecteur propose « Mes instruments », chaque famille présente et « Tous ». Fonctions pures :
+Sur la page d'une formation, pour chaque morceau : ma partie (§7.2, celle qu'on ouvre en touchant le morceau), puis
+toutes celles de la famille que je joue dans cette formation (« tous les saxophones »), puis les grilles, lead sheets et
+paroles sans instrument. Un sélecteur propose « Mes instruments », chaque famille présente et « Tous ». Fonctions pures :
 - la famille d'un instrument est son `groupe`, sinon son nom ; rien n'est écrit en dur pour un instrument ;
 - `mes_groupes` : familles de mes pupitres dans la formation ; aucun ici : celles de tous mes pupitres ; aucun
   pupitre : tout est montré ;
 - `groupes_choisis` traduit le choix retenu sur l'appareil ; une famille disparue vaut « Mes instruments » ;
-- `parties_montrees` : la mienne, puis l'ordre du conducteur, le numéro de pupitre, l'ordre de la partie ;
-  jamais une ancienne version ; le conducteur seulement avec « Tous », en dernier ;
+- `parties_montrees` : la mienne, les autres pupitres de mon instrument, les instruments de sa famille qui le **suivent**
+  dans l'ordre du conducteur, puis ceux qui le **précèdent** (alto : « Alto 2 · Ténor · Baryton · Soprano », le soprano,
+  rare, ne passe pas devant), puis mes autres familles ; pour un même instrument, le numéro de pupitre, puis l'ordre de
+  la partie. Jamais une ancienne version ; le conducteur seulement avec « Tous », en dernier ;
+- mon instrument est celui de ma partie dans ce morceau, sinon (tacet, pas de partie) le premier de `mes_instruments` :
+  pupitre principal, puis ordre du conducteur. Aucun instrument à moi dans la famille montrée (une autre famille choisie),
+  « Tous » ou aucun pupitre : l'ordre du conducteur. Ce n'est qu'un affichage, calculé sur chaque appareil : rien n'en
+  passe à la synchro, une appli et un NAS de versions différentes s'entendent toujours ;
 - libellés courts : dans une seule famille, le mot commun disparaît (« Alto 1 », « Ténor ») ; transposition et
   clé écrites seulement si elles sortent de l'ordinaire ; deux libellés identiques redeviennent complets.
 
@@ -2161,7 +2196,8 @@ Noms réservés (chaque module implémente les siens) :
   `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
   `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
   `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
-  (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:mon_compte` (`mon-compte/`), `web:mode`
+  (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:ajouter_a_une_setlist` (`oeuvres/<uuid>/setlist/`, §8.3),
+  `web:mon_compte` (`mon-compte/`), `web:plus` (`plus/`), `web:mode`
   (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
@@ -2208,9 +2244,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   le mode jeu a une navigation courte (Accueil, Formations, Morceaux, Setlists, Ajouter, Mon compte) et un accueil
   court (prochaines setlists et formations : celles où l'on a un pupitre ou qu'on a créées, sinon toutes celles qu'on
   voit). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
-  par le bouton « Mode jeu » / « Administration » de l'en-tête (dans le menu sur un téléphone), retenu un an, appareil par appareil, par le cookie
-  `mode`. De 1024 à 1370 px de large, le bouton dit « Jeu » / « Admin » (le nom lu reste entier) ; au doigt
-  (`pointer: coarse`), 44 px de haut. En mode jeu, la fiche d'un morceau s'arrête à ce qu'on joue ; tout ce qui la
+  par le bouton « Mode jeu » / « Administration » de l'en-tête (dans « Plus » sur un téléphone), retenu un an, appareil par appareil, par le cookie
+  `mode`. Sous 1024 px de large, le bouton dit « Jeu » / « Admin » (le nom lu reste entier), 44 px de haut. En mode jeu, la fiche d'un morceau s'arrête à ce qu'on joue ; tout ce qui la
   change est replié sous « Modifier ce morceau » (`details#gestion`, ouvert par les adresses qui visent l'une de ses
   parties), l'import d'un dossier du NAS n'est pas proposé et les pages portent le nom du menu (« Morceaux »,
   « Ajouter »). **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
@@ -2235,10 +2270,40 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `--bas-cache`). Une nouvelle fenêtre n'a rien à faire de plus que mettre ses boutons dans `.dialogue-actions` ; `e2e/roles.spec.js`
   ouvre toutes celles des pages en 1080x720, 390x664 et 390x320. Dans le lecteur, `.sommaire-entete` reste en haut et
   `.confirmation-actions` en bas.
+- **En-tête du site** (ordinateur, iPad) : une ligne de 64 px posée sur la table, sans fond à elle ni filet ; l'onglet de la page
+  est une pastille blanche, au mot plus gras et en couleur. Il reste collé en haut, opaque (la couleur de la table), sauf si la page
+  a sa propre bande collée (`.bande-page`) ou si l'écran est bas. En-tête et pages ont la même largeur (`--largeur-page`, 90rem)
+  et la même marge (`--marge` : 40, 28 ou 16 px). Le compte n'est qu'un rond à son initiale. Seuils en `em` (64em = 1024 px) :
+  ils suivent la taille de texte du navigateur. Sous 1024 px (iPad debout), Tablettes et Réglages laissent la place à « Plus » ; en
+  mode jeu, Accueil et Mon compte s'en vont (la marque et le menu du compte y mènent). `.messages` sans message ne prend aucune place.
+- **Téléphone** (moins de 700 px) : pas d'en-tête, la page commence par son titre. Une barre flottante, comme dans l'appli, HTML
+  et CSS seuls (`web/_barre_bas.html`), la même pour tous et dans les deux modes : Accueil, Formations, Setlists, Morceaux, Plus.
+  `web:plus` (`plus/`) porte le reste selon le rôle : Import ou Ajouter (avec le nombre à vérifier, un point sur la barre), Tablettes, Corbeille, Mon
+  compte, Réglages, Aide, le mode, Se déconnecter. Pas de barre dans le lecteur, sur les pages sans session, à
+  l'impression, ni sur la vérification d'un import, qui a déjà sa barre d'actions. Le clavier la couvre sans la remonter.
+  Ce qui est fixé en bas d'une page se pose à `var(--bas-libre)` du bord, ce qui est collé en haut à `var(--haut-colle)` : la place
+  prise par la barre et par l'en-tête, 0 s'il n'y en a pas. Le fil d'Ariane y devient une flèche vers la page d'où l'on vient.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
-  Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
-  `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
-  tactiles ≥ 44 px). Pages lisibles dès 375 px de large (test Playwright iPhone sur la page de dépôt).
+  Tablettes, Réglages, « ? » vers l'aide du sujet de la page ; sur un téléphone, ce lien est au bas de la page), messages, contenu ;
+  feuille de style `web/static/web/partitions.css`. Pages lisibles dès 320 px de large, texte à 130 % compris.
+- **Charte du site** (modèle « Cartes ») : une table grise, des cartes blanches sans cadre ni ombre, chaque partition est une
+  vraie feuille. Un seul bouton plein par écran. **Peu de texte** : une rangée = une icône, un titre court, au plus une valeur,
+  jamais une explication ; ce qui s'apprend va dans l'aide. On n'abrège pas ce qui supprime, un problème de synchro, les droits, la
+  première installation.
+  - **Rangées** : `.lot` (carte) et `.entree` (toute la ligne se touche), `.titre-lot` (titre d'un groupe) ; plusieurs gestes par
+    ligne : `.liste`. **Réglages** : `.interrupteur` (oui ou non), `.segment` (deux ou trois mots), `.menu` (au-delà). Un exemple de
+    chacun dans `/aide/styles/`. Un champ ou un bouton n'a de trait que dans une carte (`--bord-champ`, `--bord-bouton`).
+  - **Variables** en tête de `partitions.css`, une par rôle, redéfinies pour la nuit (réglage de l'appareil) ; jamais une
+    couleur en dur ailleurs. `/aide/styles/` les lit dans la feuille elle-même ; un test vérifie les contrastes AA, jour et nuit.
+  - **Couleur d'une formation** : `style="{% couleurs_formation … %}"` sur un élément suffit, `--accent`, le bouton plein,
+    les liens et `--sigle` y prennent cette couleur, jour et nuit. Ailleurs, le bleu de l'appli.
+  - **Police** : Instrument Sans (graisses 400 à 700), servie par le NAS (`web/static/web/polices/`, licence OFL à côté),
+    préchargée ; en attendant, une police de l'appareil ramenée à la même largeur (`size-adjust`). Gardée par le navigateur
+    sans limite (`WHITENOISE_IMMUTABLE_FILE_TEST`) : une nouvelle version prend un autre nom de fichier. C'est celle de l'appli
+    (§12.9), convertie en woff2 : ♭ et ♯ y sont ajoutés, l'apostrophe droite dessinée comme la courbe.
+  - **Page d'une partition en petit** : `--page-vignette`, `--page-ombre`, et sur l'image `--page-filtre` et
+    `--page-melange` : rien le jour ; la nuit, le papier s'éteint et les notes s'allument.
+  - `theme-color` (`base.html`) et le manifeste reprennent `--papier` (vérifié par un test).
 - `/lecteur/api/*` et `/fichiers/*` demandent une session ; toute méthode autre que GET exige
   l'en-tête `X-CSRFToken`. Ils ne redirigent jamais : sans session, 401 JSON
   `{"erreur": "session_expiree"}` ; CSRF invalide, 403 JSON `csrf_invalide`. Ordre des contrôles
@@ -2276,8 +2341,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   paragraphes, listes à puces ou numérotées sans imbrication (une liste numérotée coupée par un
   paragraphe reprend à son numéro, `<ol start>`), gras, italique, code, liens relatifs `sujet.md`.
 - **Composants communs** (socle) : la page `/aide/styles/` montre chaque composant avec ses classes
-  (`.bouton`, `.carte`, `.liste`, `.badge`, `.alerte`, `.vide`, `.tableau`, `dialog.dialogue`,
-  `.zone-depot`, `.grille-miniatures`…). Icônes : `{% icone "nom" taille titre="…" %}` (disponible
+  (`.bouton`, `.segment`, `.carte`, `.liste`, `.badge`, `.alerte`, `.vide`, `.tableau`, `dialog.dialogue`,
+  `.zone-depot`, `.grille-miniatures`, `.sigle`…). Icônes : `{% icone "nom" taille titre="…" %}` (disponible
   sans `{% load %}`), sprite `web/icones.html` ; filtres `taille_lisible` et `duree`. Formulaires :
   `{% include "web/_formulaire.html" with formulaire=form %}`. JavaScript `web/partitions.js` :
   `Partitions.requete(url, {methode, donnees, formulaire})` (fetch avec `X-CSRFToken`, renvoie le JSON,
@@ -2336,11 +2401,13 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 ### 8.3 Pages particulières
 
-- **Tableau de bord** (`web:accueil`) : imports à vérifier, prochaines
-  setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
-  jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
-  des sauvegardes.
-- **Setlist** (`web:setlist`) : « Lire » seulement s'il y a au moins un élément à montrer
+- **Tableau de bord** (`web:accueil`) : le même corps pour l'administration et le mode jeu (`_accueil.html`, comme
+  l'appli) : la prochaine setlist et ses premières pages (« Jouer la setlist » ; « 2 parties manquantes » pendant les 7
+  jours qui précèdent la date), derniers ajouts, formations, setlists d'après ; deux colonnes à partir de 1024 px.
+  L'administrateur a d'abord ce qui attend quelque chose de lui, une rangée chacun : imports à vérifier ou illisibles,
+  tâches en erreur, fichiers altérés ou manquants, tablettes incomplètes, sauvegarde absente, abîmée ou trop ancienne.
+  Ce qui va bien ne se dit pas.
+- **Setlist** (`web:setlist`) : « Jouer » seulement s'il y a au moins un élément à montrer
   (`setlists_etat.se_lit`, sur l'accueil aussi) ; la réponse htmx à un ajout ou à un retrait remet le bouton
   (`_lire.html`, `hx-swap-oob`). Glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
   affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
@@ -2357,7 +2424,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   « Confirmer la setlist » pour son propriétaire et les administrateurs, une phrase pour les autres ;
   pour chaque compte, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
-  durée cumulée (somme des `duree_secondes`).
+  durée cumulée (somme des `duree_secondes`), celle-ci écrite sur chaque pause et sur le dernier morceau avant elle
+  (« 9 min 30 · 18 min 10 depuis le début » ; « au moins 18 min 10 » si un morceau d'avant n'a pas de durée). Une ligne montre **ma** partie, puis ce
+  qui manque, une seule fois pour plusieurs personnes (« Pas de partie : Sacha, Dominique ») ; la partie de chacun si je n'y joue pas.
   Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
   « Dupliquer », proposé aussi sur la setlist d'un autre, qui se lit sans se changer (§4.7) (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
   saisie) : nouvelle setlist avec les mêmes éléments, mêmes type, heure, lieu et notes, même formation si elle
@@ -2368,28 +2437,73 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   l'uuid est vidé à chaque remise à zéro du formulaire (un second clic n'ajoute rien) ; un champ vide ou
   un texte qui ne désigne pas exactement une proposition est refusé par le navigateur, avec un message en
   français (`setCustomValidity`). Dans la liste des morceaux, une œuvre arrangée montre « arr. … ».
-- **Page d'une formation** (`web:ensemble`, `web/repertoire.py`), présentée comme dans l'appli : une ligne par
-  morceau, ses parties en boutons (`familles.parties_montrees`, §7.4 : ma partie pleine, puis celles de la famille ;
-  « Toutes (n) » mène à la fiche), l'étoile et « Archiver ». D'abord « En cours », puis, sous un trait épais,
-  « Archivés » (`MorceauArchive`, pour cette personne et cette formation ; titre estompé mais contrasté à plus de
-  4,5, jamais une opacité). `POST action=archiver_morceau` (`oeuvre`, `archive` 1 ou 0) et `action=favori` renvoient en
-  htmx le seul contenu de `#repertoire`, sans bouger la page (`overflow-anchor: none`) ; le bandeau `#bandeau-annuler`
-  (hors bande, effacé au bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
-  Deux touchers rapprochés : la zone elle-même n'est jamais remplacée (sinon la seconde réponse n'aurait plus de
-  cible ; en-tête `HX-Reswap: innerHTML`), et l'en-tête `Partitions-Lu-A` (`vues/outils.fragment`, heure de lecture de la base) fait garder par
-  `morceaux.js` la réponse la plus récente, dans quelque ordre qu'elles arrivent. De même sur la fiche d'un morceau
-  (`#au-repertoire`).
-  Le sélecteur « Parties affichées » (`?instruments=` mes, une famille ou tous) est retenu **par formation, sur
-  l'appareil**, dans le cookie `partitions_instruments` limité à l'adresse de cette formation (un an) ; une valeur
-  inconnue vaut « Mes instruments ». Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié
-  si le contexte `mode_jeu` est vrai) : chaque bouton suit `bibliotheque.droits`, et le serveur revérifie ; un
-  administrateur y lit qui voit la formation, avec un lien vers la page Comptes. Une formation cachée répond 404.
+- **Page d'une formation** (`web:ensemble`, `web/repertoire.py`, `formation.css`, `formation.mjs`), présentée comme dans
+  l'appli : **un morceau = une vignette**, que l'on touche pour ouvrir sa partie. La **liste** est à un toucher.
+  - **Bande collée en haut** (`_bande.html`) : le nom de la formation, qui ouvre le menu des autres (celles que l'on voit ;
+    pour un administrateur, celles où il joue ou qu'il a créées, et « Toutes les formations »), le compte et mon pupitre
+    dessous, la recherche, les instruments montrés, « En vignettes » / « En liste », « Gérer » (jusqu'à 1000 px : dans le
+    menu de la formation). Quand la place manque, la recherche se resserre d'abord, puis le nom passe à la ligne. Le menu
+    montre le carré de chaque formation (`{% sigle %}` : initiales des deux premiers mots qui comptent, `repertoire.sigle`).
+    La couleur de la formation, calmée (`{% couleurs_formation %}`), est posée sur `<main>` : elle y remplace l'accent.
+    Sur un téléphone couché, trop bas pour toute la bande, seule la recherche reste collée. Seuils en `em`, comme l'en-tête du site.
+  - **Un morceau** (`_morceau.html`) : la miniature « titre » de ma partie (§6.1), le titre à l'article allégé, « Alto 1 »
+    (ma partie, écrite seulement si le morceau en a d'autres à montrer), « À travailler », le compositeur, puis les autres
+    parties de la famille en boutons (`familles.parties_montrees`, §7.4), **sur un seul rang**, dans l'ordre
+    du §7.4. Ce qui n'y tient pas est derrière « +n », et d'abord les variantes (« Alto 1 (solo alto) » quand l'alto a
+    déjà une partie).
+  - **Vignettes** : l'image n'est jamais entamée. « ⋮ » est à droite du titre, l'étoile d'un favori dans un rond au coin de
+    la page. Un titre sur deux lignes prend celle du compositeur. Plusieurs parties : deux feuilles dépassent derrière la
+    page et, dessous, une rangée de boutons porte les autres parties, chacune à la largeur de son nom et 44 px au moins ;
+    `formation.mjs` mesure ce qui tient, et abrège la première si elle est seule à tenir. « Tacet » s'écrit à la place de la
+    page ; « Pas de partie pour moi » a un cadre en pointillés. Colonnes : trois au téléphone, deux avec plusieurs parties ou
+    un texte agrandi ;
+    cinq à sept ailleurs, trois à cinq avec plusieurs parties. Huit morceaux au plus (`PEU_DE_MORCEAUX`) : moins de colonnes,
+    et on voit davantage de chaque page. Les archivés sont dans une zone plus sombre, d'un bord à l'autre de l'écran.
+  - **Liste** : sur un écran large, une colonne par instrument, la même pour tous les morceaux, dans l'ordre du §7.4, les
+    rares à la fin (`repertoire._colonnes`, `_repartir` : deux répartitions, tablette et ordinateur, écrites dans la page),
+    et « 13 parties › » vers la fiche ; sur un téléphone, les parties sous le titre, mesurées comme en vignettes.
+  - **« ⋮ » et « +n »** ouvrent le menu du morceau : « Alto 1, Ouvrir ma partie », les autres parties, « Toutes les parties »
+    ou « Fiche du morceau », favori, setlist, archiver ; au téléphone, le haut de la page en grand au-dessus. Un seul `<dialog>` pour toute la page (`_actions.html`), rempli d'après la ligne touchée : 300 morceaux n'en
+    portent pas 300. Une feuille en bas d'un téléphone, un menu à côté du bouton ailleurs. Il est placé à l'écran
+    **avant** `showModal()`, sinon le navigateur fait défiler la page jusqu'à lui. L'étoile n'est écrite que sur un favori.
+    Ses deux formulaires servent à tous les morceaux : `formation.mjs` en lit les champs au toucher (`htmx.ajax`) et la zone
+    met les demandes à la file (`hx-sync="this:queue all"`), sinon un second morceau archivé avant la réponse au premier
+    remplaçait sa demande.
+  - **« Setlist »** (ici et sur la fiche, comme dans l'appli) mène à `web:ajouter_a_une_setlist` : les setlists que la personne
+    peut changer, lues à ce moment-là (à venir, sans date, passées), et « Nouvelle setlist ». `morceaux.js` l'ouvre dans une
+    fenêtre, une seule par page ; sans JavaScript, c'est une page. `ecritures.ajouter_a_la_setlist` met le morceau à la fin, sur la
+    setlist relue dans la transaction. Refusé : la setlist d'un autre, un morceau qui y est déjà (deux touchers), une setlist à
+    confirmer (l'écrire la confirmerait, §4.7). « Annuler » retire cet élément par sa clé, de la même façon, avec la question du §4.7 s'il le faut.
+    La fenêtre ne répond pas au doigt pendant 400 ms après son ouverture (double toucher), et ne se referme qu'à la réponse.
+  - **Recherche** : tous les morceaux sont dans la page, `formation.mjs` les filtre pendant la frappe d'après
+    `data-cherche` (titre, sous-titre, compositeur, arrangeur, normalisés). Chaque mot demandé commence un mot du texte ;
+    si aucun morceau ne va, il suffit qu'il y soit (`repertoire.trouver`, même règle en JavaScript, essayée des deux
+    côtés). « / » y mène, « Entrée » ouvre le premier. Le filtre est refait après chaque réponse htmx et reste dans
+    l'adresse (`?q=`, sans recharger) : « Retour » le retrouve. « Archivés » dit alors combien sont montrés. Sans
+    résultat : un lien cherche la même chose dans toute la bibliothèque.
+  - **En cours, puis « Archivés »** (`MorceauArchive`, pour cette personne et cette formation ; titre estompé mais
+    contrasté à plus de 4,5). `POST action=archiver_morceau` (`oeuvre`, `archive` 1 ou 0) et `action=favori` renvoient en
+    htmx le seul contenu de `#repertoire`, sans bouger la page (`overflow-anchor: none`), et hors bande le compte de la
+    bande (`#compte-morceaux`) et le bandeau `#bandeau-annuler`, qui propose « Annuler » (effacé au bout de 12 s par
+    `morceaux.js`). Deux touchers rapprochés : la zone elle-même n'est jamais remplacée (sinon la seconde réponse
+    n'aurait plus de cible ; en-tête `HX-Reswap: innerHTML`), et l'en-tête `Partitions-Lu-A` (`vues/outils.fragment`,
+    heure de lecture de la base) fait garder par `morceaux.js` la réponse la plus récente, dans quelque ordre qu'elles
+    arrivent. De même sur la fiche d'un morceau (`#au-repertoire`).
+  - **Retenu sur l'appareil** (cookies d'un an, lus par le serveur : la page arrive d'emblée comme il faut, puis
+    l'adresse redevient simple) : `?instruments=` (mes, une famille ou tous) **par formation**, dans
+    `partitions_instruments`, limité à l'adresse de cette formation (une valeur inconnue vaut « Mes instruments ») ;
+    `?affichage=` (vignettes, ou liste) pour toutes, dans `partitions_affichage`.
+  - **Sans JavaScript** : le serveur filtre (`?q=`), « ⋮ » et « +n » mènent à la fiche (où l'on archive, choisit un
+    favori ou une setlist) ; en vignettes et sur un téléphone, les boutons passent à la ligne au lieu de se cacher ; chaque action redirige avec un message.
+  - Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié si le contexte `mode_jeu` est vrai) :
+    chaque bouton suit `bibliotheque.droits`, et le serveur revérifie ; un administrateur y lit qui voit la formation, avec
+    un lien vers la page Comptes. Une formation cachée répond 404.
 - **D'où l'on vient** : la fiche d'une œuvre et le lecteur ouverts depuis une formation portent
   `?formation=<uuid>` ; `repertoire.formation_d_origine` n'accepte que l'uuid d'une formation en service et visible
   (jamais une adresse). La fiche prend alors la famille jouée dans cette formation et un fil d'Ariane qui y ramène ;
   « Fermer » du lecteur revient à `/formations/<uuid>/#morceau-<uuid de l'œuvre>`, y compris après « Autres parties ».
-- **Fiche d'une œuvre** (`web:oeuvre`) : en haut, les mêmes boutons de parties (la famille, puis « Autres
-  instruments ») et « Au répertoire de », où l'on archive pour soi (fragment `#au-repertoire`) ; l'ordre des parties (champ `Partie.ordre`) se change par les
+- **Fiche d'une œuvre** (`web:oeuvre`) : en haut, le haut de ma page, le bouton qui l'ouvre, les mêmes boutons de parties
+  (la famille, puis « Autres instruments », repliés) et « Au répertoire de », où l'on archive pour soi (fragment `#au-repertoire`) ; l'ordre des parties (champ `Partie.ordre`) se change par les
   boutons « monter »/« descendre » (`POST action=deplacer_partie`, `partie`, `sens`) ou par
   glisser-déposer (`POST action=ordre_parties`, liste `ordre` des uuid) ; seules les parties dont le
   rang change sont réécrites, et seulement ce champ, par la fonction partagée `parties.modifier_partie`
@@ -2438,13 +2552,24 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   lien de la dernière (`web:telecharger`). Une
   longue setlist passe sur deux colonnes, puis une ligne par morceau, sans descendre sous 24 pt
   (au-delà : « … et N de plus »).
-- **Bibliothèque** (`web:bibliotheque`) : recherche instantanée (htmx, titre, compositeur, arrangeur,
-  étiquettes, sans accents), filtres formation, statut au répertoire (toujours affiché, désactivé et
-  vidé, avec l'indication « Choisissez d'abord une formation », tant qu'aucune formation n'est
+- **Bibliothèque** (`web:bibliotheque`) : une bande qui reste en haut (`.bande-page` : titre et nombre d'œuvres,
+  recherche, « Filtres », « Gérer » : importer, nouvelle œuvre, il me manque), puis les morceaux. Sur téléphone, le titre
+  s'en va en défilant et la recherche reste ; six morceaux entiers au moins se voient sans défiler, dès 320 × 568 (e2e).
+  Les filtres sont repliés dans `#panneau-filtres` ; le bouton dit combien sont en place, et chacun
+  s'affiche sous la bande en étiquette qui le retire (`recherche.filtres_poses`, un lien ordinaire : l'adresse sans ce
+  filtre). « / » mène à la recherche (`bibliotheque.js`).
+  Recherche instantanée (htmx, titre, compositeur, arrangeur, étiquettes, sans accents ; « l'homme », « homme », « lhomme »
+  et « jveux » trouvent), filtres formation, statut au répertoire (toujours présent, désactivé et
+  vidé, avec l'indication « Par formation », tant qu'aucune formation n'est
   choisie), instrument, genre, « où j'ai une partie », favoris, corbeille exclue ; tris titre,
-  compositeur, derniers ajouts, durée ; 48 œuvres par page ; vignette de la première page de ma partie
-  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur). Page suivante ou
-  précédente par htmx (`hx-get`, `hx-target="#resultats"`, `hx-push-url`). **Volume** : les œuvres sont
+  compositeur, derniers ajouts, durée ; 48 œuvres par page ; miniature « titre » de ma partie (§6.1, `{% vignette_titre %}`),
+  titre à l'article allégé (`recherche.separer_article`), étoile seulement si favori. Page suivante ou
+  précédente par htmx (`hx-get`, `hx-target="#resultats"`, `hx-push-url`). **Tout est dans l'adresse** (texte, filtres, tri,
+  page) : un lien et « Retour » redonnent la même page. Trois précautions, car la même adresse sert la page et le fragment :
+  `Vary: HX-Request` ; `est_htmx` faux quand htmx redemande une page qu'il n'a plus en mémoire
+  (`HX-History-Restore-Request`) ; après un « Retour », `bibliotheque.js` remet dans les champs ce que dit l'adresse, que la
+  page gardée par htmx ignore. Le champ de recherche ne lance rien quand on le quitte (`change` écouté dans le panneau
+  seulement) : la même adresse entrerait deux fois dans l'historique. **Volume** : les œuvres sont
   filtrées et triées d'abord (aucun tri ne dépend de « ma partie »), puis seule la page affichée reçoit
   « ma partie », vignette et favori (`web/recherche.Resultats`, découpée par `Paginator`) ; le filtre
   « où j'ai une partie » calcule « ma partie » pour toutes les œuvres filtrées par
@@ -2502,7 +2627,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   affiche le nombre (sans la position de lecture, qui part sans se dire). Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
   seule »).
 - PDF : `/fichiers/<sha256>.pdf` (session, même service `Range` que §6.1), miniatures
-  `/fichiers/<sha256>/pages/<n>.jpg` ; PDF d'affichage d'une partition reçue (élément `fichier` d'une
+  `/fichiers/<sha256>/pages/<n>.jpg` (page entière, ou son titre avec `?cadre=titre`, §6.1) ; PDF d'affichage d'une partition reçue (élément `fichier` d'une
   setlist) : `/fichiers/imports/<uuid de l'Import>.pdf` (`fichiers:import_pdf`, session, `Range`).
 
 Précisions (module lecteur) :
@@ -2511,8 +2636,10 @@ Précisions (module lecteur) :
   `lecteur:api_synchro` ; ressources `lecteur:symboles` (`/lecteur/ressources/symboles.json` :
   `{"symboles": {nom: [chemins SVG « d »]}}` lus dans `contrats/symboles/`) et `lecteur:police`
   (`contrats/polices/NotoSans-Regular.ttf`) ; `fichiers:pdf` et `fichiers:miniature`
-  (`?largeur=200|400|800|1600`, 400 par défaut ; autre largeur 400, page absente 404, fichier absent
-  du disque 503 `fichier_indisponible`) ; `fichiers:import_pdf` (le PDF d'affichage de l'Import, celui
+  (`?largeur=200|400|800|1600`, 400 par défaut, ou `?cadre=titre[&rotation=90][&zone=0-510]` ; autre valeur 400,
+  page absente 404, fichier absent du disque 503 `fichier_indisponible`), dont les gabarits écrivent l'adresse par
+  `{% vignette sha256 page largeur %}` et `{% vignette_titre partie %}` (une Partie lue avec son fichier, ou
+  `{"sha256", "pages", "ordre_lecture"}` ; aucune requête ; vide sans partie) ; `fichiers:import_pdf` (le PDF d'affichage de l'Import, celui
   que la tablette a envoyé ou fabriqué, §6.7 ; 404 `fichier_introuvable` si l'import est inconnu ou
   si son PDF n'est pas, ou plus, sur le disque ; lu par `bibliotheque/fichiers.chemin_absolu`, donc
   jamais hors de la bibliothèque). La page est autonome (pas le gabarit de base, plein écran) ;
@@ -2546,7 +2673,7 @@ Précisions (module lecteur) :
   `online` ou sonde) réaffiche la page, le cache ayant oublié l'échec. Le cache reste de 4 documents :
   garder toute une setlist en mémoire ferait fermer l'onglet par Safari sur iPad ; la lecture sans
   réseau reste celle du livret.
-- **Agrandir** : de 1 à 4 fois, en pinçant, avec Ctrl + molette, ou par les boutons « Agrandissement » du
+- **Agrandir** : de 1 à 4 fois, en pinçant, avec Ctrl + molette, ou par les boutons − et + du
   menu ; la page web, elle, n'est jamais agrandie par le navigateur. C'est une transformation de
   l'**écran** `z × p + (x, y)` appliquée après la mise en page : à 1, rien ne change (`contrats/`
   intacts) ; agrandi, le toucher, les traits et la gomme se servent des mêmes morceaux d'écran,
@@ -2618,7 +2745,7 @@ Précisions (module lecteur) :
   (seulement quand le doigt écrit : il ne les tourne plus), les options et « Terminer ». Sa hauteur ne
   change pas d'un outil à l'autre, sauf pour les 25 symboles (une rangée de plus couché, deux debout) et
   le formulaire d'un lien ; cibles de 44 px ; sur un téléphone, les rangées glissent de côté. Les options
-  (« Dessiner au doigt », « Annotations partagées avec vous », « Palette en haut » ou « en bas ») se
+  (« Dessiner au doigt », « Annotations partagées avec vous », « Barre en haut » ou « en bas ») se
   déplient d'un toucher. Elle est en haut en paysage, en bas en portrait ; le choix de la personne est
   retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
@@ -2666,7 +2793,7 @@ Précisions (module lecteur) :
 - **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
   Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
-  répétition automatique ignorée. Listes « Affichage » et « Thème » du menu : choisies à la souris
+  répétition automatique ignorée. Listes « Affichage » et « Papier » du menu : choisies à la souris
   ou au doigt, elles rendent le focus au document ; tant qu'une liste a le focus, Échap ferme le menu
   et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page. Les flèches (autre
   réglage courant des pédales) tournent la page si la liste a été ouverte à la souris ou au doigt puis
@@ -2724,8 +2851,14 @@ deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
 copier(src_absolu, dst_rel) ; parcourir(racine, *, extensions=None) ; NOMS_IGNORES ; §3.2 et §3.6
 retirer_dossier_vide(dossier_rel) -> [retirés] ; supprimer_export(chemin_rel, *, empreinte) -> bool   # §3.6 f, g
 # bibliotheque/miniatures.py   cache <DONNEES>/cache/miniatures/<sha[:2]>/<sha>/<page>-<largeur>.jpg
+#                              et <page>-titre[-r90][-z0-510].jpg
 miniature(sha256, page, largeur)        # largeur ∈ {200, 400, 800, 1600} ; page 0 = première
                                         # lève Fichier.DoesNotExist, PageIntrouvable, ValueError
+miniature_titre(sha256, page, rotation=0, zone=None)   # 560 × 728, le haut de la page sur toute sa largeur (§6.1)
+planifier_manquantes(depuis=None)       # d'avance, appelée par le worker seul (§10.1)
+premiere_page(pages, ordre_lecture=None) -> (page, rotation) ; lire_cadre(rotation, zone) ; nom_titre(…)
+# bibliotheque/cadrage.py
+image_titre(image) -> image             # niveaux de gris ; pure, jamais d'exception
 # synchro/fichiers.py   (seul service des fichiers, lecture seule du disque ; API v1 et lecteur web)
 servir_fichier(request, sha256) ; servir_miniature(request, sha256, page)   # §6.1, après le contrôle d'accès
 # synchro/erreurs.py
@@ -2751,13 +2884,15 @@ essayer(geste, *, par, confirme, morceaux=None, setlist=None) -> (résultat du g
 qui_quittent(elements, nouveaux=()) -> {uuid}   # morceaux qu'une setlist ne montrera plus (sans nouveaux : jetée, ou autre formation)
 Avant(None, morceaux, setlist).pertes()         # sans question (tablette) : lu avant d'écrire, comparé après, pour l'historique
 # bibliotheque/familles.py   (§7.4, fonctions pures)
-groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
+groupes_presents ; mes_groupes ; mes_instruments ; groupes_choisis ; parties_montrees ; instrument_de_depart ; rang_instrument
+libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)
 changer_compte(compte, *, par, administrateur=None, actif=None, formations=None, partage_avec=None, via="web") -> [phrases]
 changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [Perte])
 fermer_les_acces(compte) -> nombre de connexions de Claude retirées
 # web/ecritures.py   (écritures du site, reprises par Claude) : posent cree_par ; un pupitre ouvre la formation
 archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web") -> nouvel état
+ajouter_a_la_setlist(setlist, oeuvre, *, par, via="web") -> clé de l'élément ajouté
 # bibliotheque/fiches.py   (fiches ouvertes depuis un moment, §8.2)
 modifier(objet, champs, *, par, via, resume, base=None, action="modifier", appareil=None, quoi=None) -> ChampsModifies
 trier(champs, actuels, base=None) -> (a_ecrire, conflits) ; tracer_conflit(objet, conflits, avant, apres, *, par, via, quoi)
@@ -2876,6 +3011,29 @@ connecteur et le worker n'écrivent que par elles.
   `web.ecritures` et `exploitation.rangement`) : rien n'est planifié si une tâche `renommer_fichiers`
   est déjà **en attente** (elle rangera tout ; une tâche en cours ne compte pas, elle a pu passer le
   fichier avant la correction).
+- `miniatures` (`bibliotheque/miniatures.py`) fabrique **d'avance** les images que montrent les listes : sans elle, la
+  première page d'une formation en demande une centaine d'un coup, chacune à calculer. Pour chaque partie active : le
+  « titre » de sa première page montrée, dans son sens (§6.1), les dernières parties changées d'abord. Les pages entières ne
+  servent plus qu'une à la fois : à la demande.
+  - **Quand** : aucune écriture n'a à la demander. Quand la file est vide, le worker regarde la plus grande révision des
+    parties (§4.0) ; si elle a bougé et qu'une image manque, il planifie la tâche. Import validé, page tournée, ordre de
+    lecture, feuille coupée, retour de la corbeille, site, tablette ou Claude : tout passe par là. Au démarrage, puis une
+    fois par jour, il la planifie sans regarder (rattrapage de toute la bibliothèque).
+  - **Sans gêner** : priorité 1, la plus basse. Entre deux images, elle rend la main à l'arrêt demandé, à toute tâche plus
+    urgente, à un fichier déposé ; et de toute façon toutes les 20 s. Son gestionnaire répond alors `{"a_suivre": True}` :
+    `execution.executer` remet **la même tâche** en attente, et la suite reprend où elle en était (ce qui est dans le cache
+    n'est pas refait). Une image à la fois, aucune transaction pendant le rendu.
+  - **Page impossible** (PDF illisible) : les autres continuent ; un second essai après toutes les autres, puis plus rien
+    pendant 30 jours. Les essais sont comptés dans le cache, un octet par essai dans `.<miniature>.essais`, écrit **avant** le
+    rendu : un PDF qui fait tomber le worker est compté aussi. Un PDF absent n'est pas un essai ; un disque plein fait
+    échouer la tâche, comme les autres.
+  - **Avec l'app** : les deux conteneurs écrivent le même cache, sous le même compte (`0:0`, §11.2). Chaque image est écrite
+    à côté puis mise en place d'un coup : la même fabriquée des deux côtés au même moment ne se voit pas.
+  - Elle rajeunit (`os.utime`) les images de plus de 7 jours qui servent encore : le nettoyage (§3.6 b) n'efface que celles
+    d'avant une rotation ou d'une partie jetée. Un volume du NAS ne note pas toujours les lectures.
+  - Mesuré avec 300 parties (poste de 4 cœurs, 2 processus de 8 fils ; le NAS est plus lent) : 300 images en 18 s, 14 Mo de
+    cache, 150 Mo de mémoire au plus pour le worker. Sur la page d'une formation (Chromium, ordinateur), les images visibles
+    arrivent 0,1 s après la page au lieu de 0,9 s.
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -3028,7 +3186,8 @@ dit (« index CSV gardé tel quel … restaurez »).
 fichiers retrouvés mis à part : validation interrompue puis écartée, PDF posé à la main) sont
 **signalés, jamais effacés ni déplacés** (règle d'or n° 2) : comptés dans le résumé (« N PDF sans partie
 dans Bibliothèque/ (laissés en place) »), journalisés, et listés (50 au plus) sur la page État avec
-l'action proposée : « Ce PDF n'appartient à aucune partie : importez-le ou mettez-le de côté. »
+l'action proposée : « Aucune partie ne les utilise. Dans File Station, glissez-les dans « À importer », ou
+sortez-les de Bibliothèque/. »
 (`Reglage("etat_verification")`, clés `inconnus` et `nb_inconnus`). Le worker est seul : aucune
 validation n'écrit pendant la vérification, donc pas de faux positif.
 
@@ -3233,7 +3392,9 @@ et aucune sauvegarde vide n'est créée).
   aussi). Deux seuils, lus dans la configuration d'Android par `ui/theme/TailleEcran.kt` :
   `ecranEtroit` (moins de 600 dp de large : téléphone tenu droit) et `ecranBas` (moins de 480 dp de haut :
   téléphone couché). La taille de la fenêtre, pas la place restante : le clavier qui s'ouvre ne change
-  donc rien. Aucune tablette ni liseuse de 7 pouces ou plus n'est concernée en plein écran. Règles : sur
+  donc rien. Aucune tablette ni liseuse de 7 pouces ou plus n'est concernée en plein écran. Un troisième
+  seuil, propre à la navigation : `navigationEnColonne` (840 dp de large et plus, `ui/bibliotheque/BarreBas.kt`),
+  colonne à gauche, sinon barre en bas (§12.11). Règles : sur
   un écran étroit, ce qui était à droite d'un texte passe dessous, les boutons se replient sur plusieurs
   lignes, un titre a droit à deux lignes ; sur un écran bas, tout ce qui n'est pas une liste défile. Cible
   tactile de 48 dp partout, y compris avec la taille de texte d'Android à 1,3. Rien dans le manifeste
@@ -3391,7 +3552,7 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
    un choix, une lecture ou une setlist, quel qu'en soit l'auteur (règle d'or n° 5) ; (d) nouvelle époque
    mémorisée, sauf restitution à refaire (panne passagère du NAS).
 9. **Jeton refusé (401)** : la synchro est suspendue sans rien effacer, bandeau « Tablette déconnectée
-   du NAS : la ré-appairer ». Ré-appairer garde la base locale, la file d'envoi et les fichiers. Même
+   du NAS : reliez-la de nouveau ». Ré-appairer garde la base locale, la file d'envoi et les fichiers. Même
    utilisateur et même époque : le curseur est gardé ; sinon tirage complet sans supprimer les lignes en
    attente. Un changement en attente n'est envoyé qu'avec un jeton de son auteur ; sinon il reste dans la
    file, affiché « N annotations de <nom> en attente ». Seul le bouton « Effacer les données de la
@@ -3410,8 +3571,8 @@ souvent les applis en arrière-plan). Jamais de travail expedited, jamais de `se
 notification. Le premier remplissage se fait dans un écran « Première synchronisation » au premier plan
 (`FLAG_KEEP_SCREEN_ON`, progression). Ces déclencheurs sont les mêmes en données mobiles (§12.4).
 
-**Tirer vers le bas** (`TirerPourSynchroniser`, `ui/etat`) : l'accueil et ses rubriques, une formation, les
-setlists, une setlist et la fiche d'une œuvre. Le geste marche aussi sur un écran vide ; il ne fait rien en
+**Tirer vers le bas** (`TirerPourSynchroniser`, `ui/etat`) : toutes les pages de la navigation (accueil, une
+formation, setlists, « Morceaux », « Plus »), une setlist et la fiche d'une œuvre. Le geste marche aussi sur un écran vide ; il ne fait rien en
 scène ni sur une tablette pas encore reliée. La synchro tourne sur la portée de l'appli (changer d'écran ne
 l'arrête pas). Le repère s'efface quand les fiches sont là ; s'il reste des partitions à télécharger, ou si la
 synchro a échoué, un message passager le dit. Sur liseuse, le repère est un texte fixe, sans animation.
@@ -3419,6 +3580,7 @@ synchro a échoué, un message passager le dit. Sur liseuse, le repère est un t
 **Messages passagers** (`MessagesPassagers`, posé par `RacinePartitions`) : ils affichent en bas de l'écran,
 quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais en scène. Un `Signalement` peut
 porter une action (« Annuler » après un archivage) : il reste alors 12 s ; un toucher à côté du bouton le retire.
+Un écran qui a une barre en bas réserve sa place (`PlaceDesMessages(hauteur)`) : le message s'affiche au-dessus.
 
 ### 12.4 Stockage local et fichiers
 
@@ -3434,7 +3596,7 @@ porter une action (« Annuler » après un archivage) : il reste alors 12 s ; un
 - Ordre des téléchargements : setlists à venir (par date, ma partie d'abord), puis ma partie du
   répertoire, puis le reste.
 - **Données mobiles** : d'origine, tout vient aussi en 4G et 5G, comme en Wi-Fi. Le réglage de l'appareil
-  « Télécharger aussi en 4G et 5G » (Réglages › Synchronisation, `ReglagesAppareil.telechargerEnMobile`,
+  « Télécharger en 4G et 5G » (Plus › Synchronisation, `ReglagesAppareil.telechargerEnMobile`,
   vrai par défaut) permet d'économiser un forfait. Coupé, il s'applique dès que le réseau en cours est
   « facturé », c'est-à-dire sans la capacité Android `NET_CAPABILITY_NOT_METERED`
   (`ReseauActuel.facture()` : données mobiles, partage de connexion, Wi-Fi déclaré facturé à l'usage) ;
@@ -3455,7 +3617,7 @@ porter une action (« Annuler » après un archivage) : il reste alors 12 s ; un
   favori et n'a pas été ouverte depuis moins de 30 jours. Une passe qui retirerait plus de 50 % des
   parties locales est ignorée et notée au journal. Les annotations restent dans Room. Les vignettes des
   PDF retirés restent (quelques Ko, utiles si la partie revient dans le périmètre).
-- **« Libérer de la place »** (écran État de la synchronisation et Réglages › Tablette, hors scène, après
+- **« Libérer de la place »** (écran État de la synchronisation et Plus › Tablette, hors scène, après
   une confirmation qui donne le nombre de partitions et la place gagnée) : même plan de retrait, mais
   **sans** le délai de 7 jours ni le garde-fou des 50 % (`Perimetre.planifierRetrait(…, liberation = true)`
   du noyau) ; toutes les autres protections restent (partie ouverte, setlist à venir, favori, ouverture
@@ -3464,8 +3626,14 @@ porter une action (« Annuler » après un archivage) : il reste alors 12 s ; un
 - La place manquante d'une synchro arrêtée faute de place est gardée dans DataStore
   (`synchro.place_manquante`, réglage du module) pour le bandeau de la bibliothèque, et effacée à la
   synchro suivante qui va au bout.
-- Miniatures de la bibliothèque : téléchargées à la synchro (`/api/v1/fichiers/<sha>/pages/0.jpg?
-  largeur=400`) dans `filesDir/miniatures`, jamais calculées pendant la lecture.
+- **Miniatures « titre »** (§6.1) : `filesDir/miniatures/<sha256>-titre.jpg`, téléchargées à la synchro après les PDF
+  (`…/pages/<n>.jpg?cadre=titre[&rotation=R]`, `ClientApi.cheminMiniatureTitre`), jamais calculées pendant la lecture.
+  Page et rotation : celles de la première page que montre la partie (`SuiteAppli.premieresPages`, même règle que
+  `premiere_page` du serveur ; pas de `zone` : une feuille double coupée ne montre déjà que sa moitié). L'adresse
+  demandée est gardée à côté (`<sha256>-titre.txt`) : si elle change (page tournée, ordre de lecture), l'image est
+  redemandée, et l'ancienne reste à l'écran jusqu'à l'arrivée de la nouvelle. `Dossiers.miniaturesPosees` fait redessiner les
+  listes ouvertes. À défaut, `MiniatureTitre` montre l'ancienne vignette de la page entière (`<sha256>.jpg`, d'une
+  version précédente, plus jamais demandée), sinon une feuille blanche.
 - **Room** : `exportSchema = true`, `room.schemaLocation = android/app/schemas` (versionné), une
   `Migration` explicite par version, testée par `MigrationTestHelper`. `fallbackToDestructiveMigration`
   est interdit (une vérification CI par recherche de texte échoue s'il apparaît). La construction
@@ -3840,8 +4008,8 @@ des contrats font foi pour les cas limites résumés ici).
     sauf si le lecteur place `BarreAnnotations(modifier)` lui-même. En haut ou en bas (bouton « Barre en
     bas », réglage de module `annotations.barre` ; sans choix : en haut, mais en bas sur un téléphone tenu
     droit), et à l'opposé d'un formulaire de texte ou de lien ouvert. Sur un écran étroit ou bas, elle est
-    compacte : les outils, puis les couleurs et tailles, sur des lignes qui glissent du doigt, « Terminer »
-    toujours visible. Sur un téléphone tenu droit, elle se partage entre le blanc du haut (Annuler,
+    compacte : les outils (des dessins, leur nom pour le lecteur d'écran), puis les couleurs et tailles, sur des
+    lignes qui glissent du doigt, « Terminer » toujours visible. Sur un téléphone tenu droit, elle se partage entre le blanc du haut (Annuler,
     Rétablir, « ‹ » « › », Terminer) et celui du bas (outils et réglages) dès que le blanc du haut fait 64 dp
     (§12.6). « ‹ » et « › » (`TournePages`, donné par le lecteur) tournent la page sans fermer les outils, quand
     le doigt écrit ; un trait fin montre où la page s'arrête. Sur une tablette et une liseuse, ils sont sous
@@ -3856,8 +4024,28 @@ des contrats font foi pour les cas limites résumés ici).
     (`contrats/symboles/*.svg`, `contrats/polices/NotoSans-Regular.ttf`) par la tâche Gradle
     `copierDessins` : une seule source.
 
-### 12.9 Profil e-ink
+### 12.9 Charte de l'appli, clair et sombre, profil e-ink
 
+- **Charte** (`ui/theme/`, la même que le site, §8) : une table gris clair (#EEEFF1), des cartes blanches posées dessus, sans
+  cadre ni ombre, une seule couleur, celle de la formation. Un champ ou un bouton n'a de trait que dans une carte : sur la
+  table, son blanc suffit (`LocalSurTable`). Un écran n'écrit jamais une couleur, un rayon ni une graisse lui-même : `Couleurs.kt`
+  (`MaterialTheme.colorScheme`, `LocalNuancier`, `AccentFormation(couleur) { … }`, `accentDe`, `fondSigle`), `Formes.kt`
+  (`LocalFormes`, `Modifier.feuille()` : la page, son filet et son ombre légère ; `Modifier.flottant()` : la barre), `Typographie.kt` (Instrument Sans,
+  un fichier à graisse variable dans l'APK, licence OFL dans `assets/licences/`, vérifié d'Android 9 à 16 ; ♭ et ♯ y sont
+  ajoutés, l'apostrophe droite dessinée comme la courbe ; `Graisses`).
+  Contrastes vérifiés par `ThemePartitionsTest`.
+- **Briques** (`ui/composants/`, communes à tous les écrans ; un écran n'en redessine pas) : `Carte` et ses `Rangee` (icône,
+  titre, valeur actuelle en une ligne, chevron), `RangeeInterrupteur`, `BlocCarte` (un titre et sa commande), `TitreGroupe`,
+  `TitrePage`, `ChoixMenu`, `ChoixSegments`, `RangeeChoix` (les réponses toutes visibles), `CarteMessage` (une étape, une
+  synchronisation, une mise à jour), `ListeEnCartes` (une longue liste ; titres et pauses entre les cartes), `PanneauFlottant`
+  (lecteur), `Feuille`, `ChampRecherche`, `BarreFlottante`, `ColonneFlottante`. Chacune a sa
+  variante liseuse : cadre noir de 2 dp, « Oui » / « Non » à la place de l'interrupteur, rien ne flotte ni ne bouge. Ce qui
+  défile sous la barre laisse `LocalMargeBasse` à la fin (`Modifier.margeBasse()`). Icônes : une seule famille au trait
+  (24, trait 1,65, bouts ronds). Ensemble dans `GalerieBriquesTest` (captures `briques-*`).
+- **Apparence** (`Apparence.kt`) : « Comme l'appareil » (par défaut), « Claire », « Sombre » ; réglage de l'appareil, absent
+  sur liseuse, toujours claire. En sombre, toute image de partition hors du lecteur passe par `LocalNuancier.filtrePage` ;
+  le lecteur garde ses thèmes de page (§12.5). Figée en scène. Le choix est donné à Android (`setApplicationNightMode`, 12 et
+  plus) pour que l'écran de lancement (`values-night/`) soit de la même couleur ; avant, celui-ci suit l'appareil.
 - Réglage `ProfilEcran {CLASSIQUE, EINK}`, choisi au premier lancement avec une présélection : `EINK` si
   `Build.MANUFACTURER` vaut ONYX, Bigme ou Meebook (casse indifférente) ; toujours modifiable.
 - En `EINK` : aucun ripple (`LocalRippleConfiguration provides null`) ; aucun effet de fin de défilement
@@ -3867,13 +4055,18 @@ des contrats font foi pour les cas limites résumés ici).
   #000000, #FFFFFF, #555555, #AAAAAA, élévation 0, bordures de 2 dp ; listes par pages avec boutons plutôt
   qu'un défilement lancé ; stylo en noir et gris seulement (surligneur gris) ; annotations venues
   d'ailleurs affichées en noir ou gris (§5.5). Un écran ne s'affiche pas par morceaux (chaque
-  changement est un rafraîchissement) : l'accueil et la liste des setlists montrent « Chargement… »
-  jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. L'accueil
-  attend de même ses rubriques (formations, nombres) et le nom du compte du sous-titre : la colonne
-  ne se remplit jamais après coup, et ses liens (« Synchronisation », « Réglages ») ne descendent pas
-  sous le doigt. La fiche d'une œuvre attend de même ses formations et mes pupitres (« Au répertoire
-  de », « Ces choix valent pour … »), la liste des setlists et la setlist le nom de leur formation.
-  Les bandeaux de l'accueil (`BandeauEtat`, annotations en attente, NAS éteint) sont lus avec le reste et
+  changement est un rafraîchissement) : la liste des setlists montre « Chargement… »
+  jusqu'à ce que leur état hors ligne soit connu, puis tout d'un coup. L'accueil attend de même, sur tous les profils : l'état
+  des setlists et leurs miniatures (`premierAffichagePret`), 0,7 s au plus, 3 s sur liseuse, puis il s'affiche avec ce qui est
+  lu ; une fois affiché, plus jamais. Une setlist et son état arrivent dans la même valeur
+  (`SourceBibliotheque.setlistsAccueil`) : la carte à la une n'est jamais vide, même quand une autre setlist prend sa place. La
+  barre du bas ne dépend pas de la base : elle est là dès la première image et ne bouge plus. Tout le reste
+  attend que la base ait répondu à tout (`lire`, `EcranBibliotheque.kt`) : formations de la colonne, nom du
+  compte, bandeaux, contenu ; la colonne garde sa place, vide, puis se remplit d'un coup. Le choix d'une formation est un
+  panneau bordé posé d'un coup au-dessus de la barre, sans voile ni glissement ; l'entrée choisie de la barre
+  ou de la colonne est noire, son texte blanc. La fiche d'une œuvre attend de même ses formations et mes pupitres (« Au répertoire
+  de », « Pour … »), la liste des setlists et la setlist le nom de leur formation.
+  Les bandeaux (`BandeauEtat`, annotations en attente, NAS éteint) sont lus avec le reste et
   arrivent avec lui : après coup, ils feraient descendre « Jouer la setlist ». Le repère « Mode scène »,
   lui, n'attend rien (§12.10). Sur tous les profils, un écran qui attend la base n'affiche jamais un
   message faux (« Aucune setlist prévue », « tablette pas encore reliée », « Tout est envoyé au NAS »,
@@ -3883,6 +4076,14 @@ des contrats font foi pour les cas limites résumés ici).
   lit ensemble le compte de la tablette et l'autre compte de la maison et ne s'affiche qu'ensuite,
   complète (outils et bouton « Annotations de … » dans la même image). De même, une page tournée arrive avec ses
   annotations dans la même image, jamais la page nue puis ses annotations (§12.5).
+- **Page d'une formation** sur liseuse (`PagesLiseuse`) : des pages remplies d'avance. En vignettes, des rangs entiers de
+  vignettes toutes de la même taille : la hauteur qui reste va aux pages de musique ; rien n'y est pâli. En liste, des
+  lignes toutes de la même hauteur, calculée d'après la taille de texte d'Android (`hauteurFixe`), séparées de filets de
+  2 dp ; une seule partie par morceau : deux colonnes, lues de haut en bas (une seule si le texte est très agrandi). Le
+  bandeau « Archivés » n'est jamais le dernier d'une page ni d'une colonne (`decouperEnPages`, `rangerEnColonnes`). La
+  feuille d'un morceau est un cadre posé d'un coup, sans voile ni glissement. Les miniatures y sont lues avant d'afficher la
+  page (elle arrive entière) ; ailleurs, celles du premier écran aussi (`miniaturesPretes`, 0,7 s au plus), et le reste à
+  côté, pour qu'une longue grille défile sans à-coup : une page qui arrive ensuite apparaît en douceur.
 - Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
   (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
   menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,
@@ -3917,8 +4118,8 @@ des contrats font foi pour les cas limites résumés ici).
   synchro ne démarre ; une synchro en cours s'arrête au lot suivant.
 - Hors du lecteur, la scène se voit et se quitte : on peut s'y retrouver en pleine scène (relance de
   l'appli dans les 6 h, « Revenir » depuis une partie illisible). La bibliothèque, les setlists et la
-  setlist affichent alors en haut, sur toute la largeur et sans attendre la lecture de la base (une grande
-  bibliothèque est longue à lire), le repère `RepereScene` (« Mode scène », ni synchronisation ni message)
+  setlist affichent alors en haut, sur toute la largeur (au-dessus de la colonne, quelle que soit la page) et
+  sans attendre la lecture de la base (une grande bibliothèque est longue à lire), le repère `RepereScene` (« Mode scène », ni synchronisation ni message)
   avec la même icône « Quitter la scène » (appui de 2 s) ; l'écran Synchronisation écrit sous son bouton
   grisé pourquoi il l'est et comment sortir de scène (`etat:scene`). Les réglages restent ouverts en
   scène ; ceux qui ouvriraient une fenêtre d'Android y sont désactivés.
@@ -3972,7 +4173,7 @@ des contrats font foi pour les cas limites résumés ici).
   pas besoin de la permission CAMERA). À la réception, le fichier est copié aussitôt dans
   `filesDir/envois/<uuid>.<ext>` et une ligne Room `EnvoiImport(uuid, uuid_partie, nom, type, taille,
   sha256, etat)` est créée.
-- **Reçues (non rangées)** : une rubrique de la bibliothèque de la tablette. Une partition reçue s'y lit,
+- **Reçues** (pas encore rangées) : un filtre de « Morceaux ». Une partition reçue s'y lit,
   s'annote et s'ajoute à une setlist (élément `fichier`, §5.4) tout de suite, hors ligne ; une image y est
   affichée via un PDF d'une page fabriqué pour l'affichage seulement (orientation EXIF appliquée), c'est
   l'original qui part au NAS. Ses annotations portent `partie = uuid_partie` et restent **en suspens**
@@ -4062,22 +4263,43 @@ des contrats font foi pour les cas limites résumés ici).
   un morceau (recherche dans les données locales) ou une partition reçue, retirer, réordonner par
   glisser, insérer une pause ou un texte, cocher « enchaîner ». En scène : seulement « aller à ».
 - **Écrans de la bibliothèque, réalisation** (`ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/`) :
-  - Accueil : colonne des rubriques à partir de 600 dp (Accueil, mes formations avec leur couleur et
-    leur nombre d'œuvres, Favoris, Ouvertes récemment, Reçues (non rangées), Toutes les œuvres), rangée
-    de boutons en dessous ; recherche instantanée en tête (normalisation du noyau : accents, `œ`, ordre
-    sans importance ; titre qui commence par la recherche en premier) ; carte « Aujourd'hui » si une
-    setlist est datée du jour, puis setlists à venir avec leur état, ouvertes récemment, rappel des
-    reçues. Une partie pas encore copiée est grisée « pas sur la tablette » ; les miniatures viennent de
-    `Dossiers.miniature(sha256)` (`filesDir/miniatures/<sha256>.jpg`, écrites par la synchro ; sans
-    fichier, un cadre vide).
+  - Navigation (`EcranBibliotheque`, la coquille de l'appli). Moins de 840 dp de large : une barre en bas, qui flotte sur
+    la page (`BarreBas.kt`), à cinq entrées, « Accueil », « Formations », « Setlists », « Morceaux », « Plus », aux noms
+    entiers même à 130 % sur 320 dp de large. À partir de 840 dp : une colonne de 92 dp qui flotte à gauche
+    (`ColonneNavigation`), les mêmes entrées, chaque formation à la place de « Formations » ; elle défile, sauf
+    « Plus », toujours en bas. La page ouverte et son entrée prennent la couleur de la formation. « Retour » ferme la
+    feuille ouverte, efface la recherche (celle d'une formation aussi), puis ramène à l'accueil, puis quitte l'appli.
+  - « Formations » ouvre la dernière formation ouverte sur l'appareil (réglage de module
+    `bibliotheque.derniere_formation`), la première sinon ; un second toucher, ou le nom de la formation dans
+    sa page, ouvre le choix (`FeuilleFormations.kt`) : les miennes, puis les autres, avec leur nombre de
+    morceaux. Dans l'écran lui-même, jamais une fenêtre (§12.10). La page d'une formation est `PageFormation`
+    (§12.9), aussi montrée seule par `EcranFormation`. Une formation disparue ramène à l'accueil. Les setlists
+    sont une page (`EcranSetlists(dansCoquille = true)`) : la barre reste.
+  - « Morceaux » : toute la bibliothèque de la tablette, avec ses filtres « Tous », « Favoris », « Récents » et
+    « Reçues ».
+  - « Plus » (`PagePlus.kt`) est la page des réglages : une ligne par rubrique, avec sa valeur actuelle, en trois cartes
+    (`PageRubriques` et l'énumération `Rubrique`, dans `ui/reglages/`). La coquille ne donne que deux valeurs : le nombre de
+    partitions reçues à ranger et l'état de la synchronisation en une ligne (`resumeSynchro`), ce qui demande quelque chose
+    d'abord ; « À jour » seulement si elle a réussi aujourd'hui, sinon la date de la dernière réussie.
+  - Le jour (« Ce soir », « Aujourd'hui », setlists à venir) vient d'`instantDuJour()` ou de `jourPresent()`
+    (`JourPresent.kt`), relu au retour au premier plan et à minuit : une tablette reste ouverte plusieurs jours.
+  - Accueil (`Accueil.kt`) : recherche instantanée en tête (normalisation du noyau : accents, `œ`, ordre
+    sans importance ; titre qui commence par la recherche en premier) ; à la une, la prochaine setlist avec les pages de
+    ses morceaux et « Jouer la setlist » ; « Reprendre » (ouvertes récemment, les mêmes vignettes que dans une formation) ;
+    « Mes formations », sauf si la colonne les montre déjà ; les autres setlists à venir avec leur état ; les reçues à ranger.
+    Une partie vide n'est pas montrée. Sur liseuse, l'accueil se lit en pages : aucune partie n'est coupée (`PagesAccueil`). Une partie pas encore copiée a sa page pâlie, un nuage dessus, et « à
+    copier » ; les miniatures viennent de la synchro (§12.4). Favoris, récents, toutes les œuvres et recherche
+    ont la même ligne qu'une formation (`LignePartition`), sans « Archiver » : on archive dans une formation.
   - Bandeaux discrets, jamais en scène : « N annotations pas encore envoyées au NAS » (plus de 24 h,
     ton « attention », lien vers l'état de la synchro), « NAS éteint ou hors de portée : tout est
-    disponible hors ligne » (ton « info », jamais rouge), `BandeauEtat` et `BandeauMiseAJour` du module
-    synchro.
+    disponible hors ligne » (ton « info », jamais rouge ; sur l'accueil et « Morceaux » seulement : il l'est
+    chaque soir, la page d'une formation garde sa place pour les morceaux), `BandeauEtat` et `BandeauMiseAJour`
+    du module synchro. « Plus » ne garde que la mise à jour : la ligne « Synchronisation » dit le reste.
   - Toucher une œuvre ouvre directement ma partie quand elle est sur la tablette, sinon sa fiche. Fiche :
-    ma partie d'abord (« Lire ma partie », « Je ne joue pas ce morceau » = choix tacet, « Je joue ce
-    morceau » retire le tacet de la formation et le tacet général), les autres parties avec « Toujours
-    celle-ci » (`choisirPartie`), les parties remplacées en dernier.
+    dans une carte, ma partie (« Ouvrir ma partie », le bouton de la feuille d'un morceau), deux interrupteurs,
+    « Favori » et « Je ne joue pas ce morceau » (choix tacet ; l'éteindre retire le tacet de la formation et le tacet
+    général), et « Ajouter à une setlist » (hors scène) ; les formations qui le jouent ; puis toutes les parties, les remplacées en dernier. Toucher une partie l'ouvre ;
+    cocher son rond (dit « Toujours celle-ci ») en fait la mienne pour ce morceau (`choisirPartie`).
   - **Ce que la bibliothèque demande à la synchro** : l'interface `ServiceSynchroBibliotheque`
     (`ui/bibliotheque/ServicesBibliotheque.kt`) — `nasInjoignable: Flow<Boolean>` et
     `toutTelecharger(setlist): Boolean` (faux si la synchro ne peut pas partir ; l'écran le dit sans
@@ -4089,11 +4311,20 @@ des contrats font foi pour les cas limites résumés ici).
     de la setlist (une synchro a pu la modifier entre-temps) ; rien de changé, rien d'écrit ; setlist
     supprimée entre-temps, une nouvelle est créée (rien ne se perd). Date saisie `JJ/MM/AAAA` (ou `JJ/MM`,
     année courante ou suivante), heure `20:30` ou `20h30`. Tablette classique : poignée à glisser ;
-    liseuse : boutons ▲ ▼ et listes en pages. Un ajout se place après l'élément choisi, sinon à la fin.
+    liseuse : boutons ▲ ▼ et listes en pages ; au lecteur d'écran, la poignée propose « Monter » et « Descendre ». Un ajout se
+    place après l'élément choisi, sinon à la fin. Écran étroit : au repos, une ligne ne garde que la croix ; la toucher la
+    choisit et montre dessous « Enchaîner » et « Note » ; les quatre boutons d'ajout tiennent sur une ligne, ou défilent de côté.
     En scène, l'éditeur ne modifie rien et la setlist n'offre que « aller à ».
-  - `EcrituresLocales.creerSetlist` / `modifierSetlist` écrivent les éléments **sans champ nul** (le NAS
+  - « Setlist », dans la feuille d'un morceau et sur sa fiche (`AjoutASetlist.kt`), jamais en scène : les setlists de la
+    tablette, à venir puis sans date, « Nouvelle setlist » (l'éditeur s'ouvre avec le morceau et la formation d'où l'on vient),
+    et les passées, repliées. En toucher une ajoute le morceau à la fin, sans réseau, par la même écriture que l'éditeur ;
+    « Ajouté à « … » » propose « Annuler ». Celle qui l'a déjà le dit et ne se touche pas. L'appli ne connaît pas les droits :
+    la setlist d'un autre est proposée aussi, comme « Modifier », et le NAS décide (§6.4.3).
+  - `EcrituresLocales.creerSetlist` / `changerSetlist` écrivent les éléments **sans champ nul** (le NAS
     refuse `null` dans un élément, §5.4). `SetlistResume.nbMorceaux` ne compte que les éléments
     `oeuvre` ; l'écran affiche ce nombre.
+  - `changerSetlist` relit la setlist et la réécrit dans la **même transaction** : une synchro ne peut pas passer entre les
+    deux, donc ce qu'elle vient de poser n'est jamais écrasé. Toute modification d'une setlist passe par elle.
 
 ### 12.12 Tests Android
 
@@ -4250,7 +4481,7 @@ par le socle) :
 | `lecture/` | lecture | `EcranLecture` (provisoire) |
 | `annotations/` | annotations | `CalqueAnnotations(page: PageAffichee, modifier, verrouille)`, `Fabriques` (`saisie()` → `SaisieOnyx` ou `SaisieJetpackInk`, `rafraichisseur()` → selon le profil d'écran) ; ajoutés par le module : `ServiceAnnotations`, `BarreAnnotations`, `PropositionReprise`, `Liens` (§12.8) |
 | `tournepage/`, `scene/` | tourne-page et scène | `RecepteurPedale` (ne consomme rien), `EcranPedale`, `EcranReglagesScene`, `EffetsScene` (vide) ; remplis par le module (§12.7, §12.10), qui ajoute `ControleurScene` (`conteneur.scene`) |
-| `ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/` | bibliothèque | `EcranBibliotheque`, `EcranFormation`, `EcranRecherche`, `EcranOeuvre`, `EcranSetlists`, `EcranSetlist`, `EcranEditionSetlist` |
+| `ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/` | bibliothèque | `EcranBibliotheque`, `PageFormation`, `EcranFormation`, `EcranRecherche`, `EcranOeuvre`, `EcranSetlists`, `EcranSetlist`, `EcranEditionSetlist` |
 | `synchro/`, `appairage/`, `premierlancement/`, `maj/`, `ui/etat/` | synchro | `DeclencheursSynchro` (vide), `EcranPremiereSynchro`, `EcranAppairage`, `EcranPremierLancement`, `EcranMiseAJour`, `BandeauMiseAJour`, `RecepteurInstallation` (vide, déclaré au manifeste), `EcranEtatSynchro`, `BandeauEtat` |
 | `imports/`, `ui/reglages/`, `aide/` | imports, réglages, aide | `EcranRecues`, `EcranReglages`, `EcranReglagesAffichage`, `EcranReglagesPerimetre`, `EcranAide`, `EcranSujetAide` |
 
@@ -4308,7 +4539,7 @@ modules.
   (`ScenariosTablettesTest`) sont rejoués dessus.
 - **Écrire** un objet synchronisable : toujours par `conteneur.ecritures` (`EcrituresLocales` :
   `creer`, `modifier`, `supprimer`, `creerAnnotation`, `modifierAnnotation`, `definirFavori`,
-  `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `modifierSetlist`, `modifierPages`,
+  `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `changerSetlist`, `modifierPages`,
   `modifierOrdreLecture`, `modifierRognageIndependant`, `definirArchive`), qui applique les règles du `MoteurSynchro` du
   noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix,
   lectures et morceaux archivés). Jamais un DAO directement.
@@ -4327,24 +4558,52 @@ en AES-GCM avec une clé du Keystore Android (non exportable) dans `noBackupFile
 la même chose directement avec le Keystore. Clé perdue (restauration, changement d'appareil) : le jeton
 est illisible, rien n'est effacé, la tablette demande un ré-appairage.
 
-**Interface** : `ThemePartitions(profil)` (palette de la charte du site ; en `EINK`, 4 gris, bordures
+**Interface** : `ThemePartitions(profil, sombre)` (la charte, §12.9 ; en `EINK`, 4 gris, bordures
 2 dp, ni ripple, ni effet de fin de défilement, cibles de 56 dp), `LocalProfilEcran` / `estEink`,
-`LocalNuancier` (couleurs de succès, d'attention, de ligne, épaisseur de bordure). Composants :
-`BarreHaut`, `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `BandeauInfo`
-(quatre tons ; en e-ink, fond blanc, gris ou noir), `ListeAdaptee` (défilement en classique, pages avec
-« Précédente / Suivante » en e-ink), `ListeInegale` (pareil, lignes de hauteurs différentes : une page ne coupe
+`LocalNuancier` (les couleurs que Material n'a pas : succès, attention, fond doux, filets et cadres, page, étoile, voile ;
+épaisseur de bordure), `LocalFormes` (les arrondis, par usage). L'habillage se change dans `ui/theme/` seulement. Composants :
+les briques de la charte (§12.9), `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `Puce`, `BandeauInfo`
+(quatre tons ; en e-ink, fond blanc, en gras pour « attention », ou fond noir), `ListeAdaptee` (défilement en classique,
+deux colonnes possibles sur grand écran ; pages avec `BoutonsPages`, « Précédente / Suivante », en e-ink), `ListeInegale` (en e-ink, lignes de hauteurs différentes : une page ne coupe
 jamais une ligne et ne finit jamais sur un titre), `EcranVide` (titre, explication, action), `Chargement` (texte seul
 en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
-e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
+e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran. Après une
+mise à jour, l'appli repart de l'accueil (`version`) : la pile d'écrans qu'Android lui rendrait vient de l'ancienne version.
 
-**Écran d'une formation** (`EcranFormation`, et la rubrique d'une formation de l'accueil) : les morceaux en
-cours, puis un trait épais et « Archivés (n) ». Un morceau archivé est écrit en gris lisible, jamais à demi
-transparent : l'opacité réduite veut dire « pas sur la tablette ». Sous chaque titre, les boutons des parties
-(§7.4) : la mienne pleine et en premier, les autres ouvrables, « pas ici » si le PDF manque, puis « Toutes n › »
-vers la fiche. Sur téléphone ils passent à la ligne sans jamais couper un mot, même en police agrandie ; sur
-liseuse, une seule rangée, le reste sous « +n › ». Toucher le titre ouvre ma partie. Le sélecteur
-(« Mes instruments », chaque famille, « Tous ») est retenu par formation, sur l'appareil.
-**Archiver** et **Remettre en cours** (`changerArchive`), depuis la liste ou la fiche : écrits dans la base tout
+**Page d'une formation** (`PageFormation`, partagée par l'accueil et `EcranFormation`) : tout l'écran, haut compris. Elle
+s'ouvre en **vignettes** ; la **liste** est à un toucher. Un morceau = le haut de sa page, le titre (l'article en retrait), le
+compositeur, l'étoile **seulement** d'un favori, « ⋮ ». Toucher le morceau ouvre ma partie.
+- **Vignettes** (`VignettesFormation`) : l'image n'est jamais entamée. « ⋮ » est au bout du titre, l'étoile dans un onglet au
+  coin de la page ; un titre sur deux lignes prend la place du compositeur. Plusieurs parties : deux feuilles dépassent
+  derrière la page et, à son pied, une barre porte les autres parties qui tiennent entières (44 dp de large au moins,
+  dessinées sur 36, touchées sur 48), puis « +n » ; dessous, « **Alto 1** · Maurice Ravel ». Colonnes (`mesuresVignettes`) :
+  trois au téléphone, deux avec plusieurs parties ou un texte agrandi ; jusqu'à sept en grand, cinq avec plusieurs parties. Si
+  tout le répertoire tient à l'écran avec moins de colonnes, il en prend moins et montre plus de chaque page. Pas encore
+  copiée : page pâlie, nuage, « à copier » ; tacet : « TACET » à la place de la page ; « Pas de partie pour moi » : cadre en
+  pointillés, sauf dans une formation où l'on n'a pas de pupitre.
+- **Liste**, plusieurs parties : « **Alto 1** · Maurice Ravel », les autres en pastilles (§7.4), dessinées sur 28 dp mais touchées
+  sur 48. Une seule rangée, jamais une pastille coupée (`combienTiennent`) : le reste est derrière « +n », et d'abord les
+  variantes (« Alto 1 (solo alto) » à côté d'« Alto 1 »). Sur grand écran, un tableau (`ColonnesInstruments`) : une colonne
+  par instrument, les rares à la fin, tant que 240 dp restent au titre ; moins de trois possibles (tablette tenue droite) :
+  des pastilles sous le titre. Au bout, « 13 parties › » vers la fiche. Pas encore
+  copiée : pointillés et nuage ; la toucher dit quand elle arrivera, jamais une autre ne s'ouvre à sa place.
+- **« ⋮ », « +n » ou appui long** : la feuille du morceau (`FeuilleMorceau`) : ses parties, « Toutes les parties » ou « Fiche
+  du morceau », favori, « Setlist » (§12.11), archiver. Feuille en bas d'un téléphone, menu accroché au bouton sur une tablette, cadre sur
+  liseuse. Une action est toujours aussi dans un bouton : l'appui long n'est qu'un raccourci. En scène, elle ne s'ouvre que si
+  on la demande, comme partout, et n'a plus « Setlist » ni « Archiver ».
+- **Haut** (`HautFormation`) : nom (qui propose les
+  autres formations si l'appelant donne `surChangerFormation`), « 34 morceaux · 4 archivés », un vrai champ de recherche,
+  le sélecteur d'instruments **seulement** si un morceau a plusieurs parties, liste ou vignettes. Quand la liste défile au
+  téléphone, le titre s'efface : la recherche reste, avec le rond à la couleur et aux initiales de la formation
+  (`sigleFormation`, la règle du site). La recherche filtre dès la première lettre, archivés compris ; l'apostrophe ne gêne pas (« l'homme »,
+  « lhomme », « homme » ; « jveux », `Recherche.rang`).
+- **Archivés** tout en bas, sous « Archivés 4 … pour moi seulement » : titre à l'encre secondaire, page pâlie ; en vignettes,
+  dans une zone un ton plus sombre.
+- **Deux colonnes** de lignes dès 680 dp (à la taille de texte normale) si chaque morceau n'a qu'une partie.
+- **Retenu sur l'appareil** : les instruments montrés, par formation (`ReglageInstruments`) ; vignettes ou liste, pour
+  toutes (`ReglageAffichage`, clé `formation.affichage` : « liste », ou rien).
+
+**Archiver** et **Remettre en cours** (`changerArchive`), depuis la feuille du morceau ou la fiche : écrits dans la base tout
 de suite, réseau ou non, annulables d'un toucher, absents en scène. La fiche dit, formation par formation, si le
 morceau est en cours ou archivé, et range ses parties en deux groupes : ma famille, puis les autres.
 
@@ -4368,7 +4627,8 @@ comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE
 LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEPHONE_COUCHE, pour
 `EcransTelephoneTest` seulement) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
-de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
+de l'écran, rognés ou de moins de 48 dp), `motsCoupes()` (colonnes trop étroites) et `boutonsMuets()` (sans nom pour
+TalkBack) : `RegleCapture.photographier` les vérifie avant chaque capture. `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
 agrandie (1,3) ; une quinzaine de captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;
@@ -4431,7 +4691,7 @@ fond blanc) pour l'affichage seulement. C'est toujours l'original qui part au NA
 « Importer des fichiers » (`OpenMultipleDocuments`), « Scanner » (`imports/Scanner`, ML Kit, seulement
 si Google Play Services et une caméra). Par reçue : Lire (`RouteLecture(recue = uuid)`, le lecteur
 ouvre `Recues.fichierAffichage`), « Ajouter à une setlist » (élément `fichier` avec `import`, titre
-« <titre> (reçue) », par `ecritures.modifierSetlist`), « Supprimer » après une confirmation qui donne le
+« <titre> (reçue) », par `ecritures.changerSetlist`), « Supprimer » après une confirmation qui donne le
 nombre d'annotations et de setlists touchées. Pas de dialogue : les confirmations sont des panneaux de
 l'écran. **Supprimer** (`Recues.supprimer`) : mes annotations sur la reçue supprimées par
 `ecritures.supprimer` (suppressions synchronisées normalement), élément retiré des setlists, état
@@ -4755,6 +5015,7 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `familles.json` | parties montrées dans une formation : familles, sélecteur, ordre, libellés courts (§7.4) |
+| `couleurs.json` | couleur calmée d'une formation : la couleur choisie (`Ensemble.couleur`, jamais modifiée) → l'accent clair, l'accent la nuit et le fond du sigle la nuit ; vide ou illisible : l'accent de l'appli. Site : `web/couleurs.py`, posé dans un attribut `style` par `{% couleurs_formation ensemble.couleur %}` (`--f-clair`, `--f-nuit`, `--f-sigle-nuit`) ; appli : `ui/theme/CouleursFormation.kt` |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
 | `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; les deux codes, lien du QR, ordre des essais, preuve d'identité) |
 | `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `appairage_sans_https` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |

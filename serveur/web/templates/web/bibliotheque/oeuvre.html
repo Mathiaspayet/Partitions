@@ -1,6 +1,9 @@
 {% extends "web/page.html" %}
 {% load static %}
 {% block titre %}{{ oeuvre.titre }}{% endblock %}
+{# Venue d'une formation, la fiche garde sa couleur, menus compris. #}
+{% block classe_contenu %}conteneur contenu{% if origine %}" style="{% couleurs_formation origine.couleur %}{% endif %}{% endblock %}
+{% block entete %}{% if origine %}<div style="display: contents; {% couleurs_formation origine.couleur %}">{{ block.super }}</div>{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   {% if origine %}<li><a href="{% url 'web:ensembles' %}">Formations</a></li>
@@ -9,23 +12,10 @@
   {% endif %}  <li><span aria-current="page">{{ oeuvre.titre }}</span></li>
 </ol></nav>
 
-<div class="entete-page">
-  <div>
-    <h1>{{ oeuvre.titre }}{% if favori %} <span class="badge accent">Favori</span>{% endif %}</h1>
-    <p class="sous-titre">{% if oeuvre.sous_titre %}{{ oeuvre.sous_titre }} · {% endif %}{{ oeuvre.compositeur|default:"Compositeur inconnu" }}{% if oeuvre.arrangeur %} · arr. {{ oeuvre.arrangeur }}{% endif %}{% if oeuvre.genre %} · {{ oeuvre.genre }}{% endif %}{% if oeuvre.tonalite %} · {{ oeuvre.tonalite }}{% endif %}{% if oeuvre.duree_secondes %} · {{ oeuvre.duree_secondes|duree }}{% endif %}</p>
-  </div>
-  <div class="actions">
-    {% if ma_partie %}<a class="bouton" href="{% url 'lecteur:partie' ma_partie.uuid %}{{ suite_origine }}">{% icone "lire" %}Lire ma partie</a>{% endif %}
-    {% if ma_partie and profil_uuid %}<a class="bouton secondaire" href="{% url 'web:livret_oeuvre' oeuvre.uuid profil_uuid %}">{% icone "telecharger" %}Livret PDF</a>{% endif %}
-    <form method="post" class="en-ligne">{% csrf_token %}
-      <input type="hidden" name="action" value="favori"><input type="hidden" name="favori" value="{% if favori %}0{% else %}1{% endif %}">
-      <button type="submit" class="bouton secondaire">{% icone "etoile" %}{% if favori %}Retirer des favoris{% else %}Ajouter aux favoris{% endif %}</button>
-    </form>
-    {% if not mode_jeu %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier la fiche</button>{% endif %}
-  </div>
+<div class="entete-page tete-fiche">
+  <h1>{{ oeuvre.titre }}{% if favori %} {% icone "etoile" 22 classe="titre-favori" titre="Favori" %}{% endif %}</h1>
+  {% if oeuvre.sous_titre or oeuvre.compositeur or oeuvre.arrangeur or oeuvre.genre or oeuvre.tonalite or oeuvre.duree_secondes %}<p class="sous-titre points">{% if oeuvre.sous_titre %}<span>{{ oeuvre.sous_titre }}</span>{% endif %}{% if oeuvre.compositeur %}<span>{{ oeuvre.compositeur }}</span>{% endif %}{% if oeuvre.arrangeur %}<span>arr. {{ oeuvre.arrangeur }}</span>{% endif %}{% if oeuvre.genre %}<span>{{ oeuvre.genre }}</span>{% endif %}{% if oeuvre.tonalite %}<span>{{ oeuvre.tonalite }}</span>{% endif %}{% if oeuvre.duree_secondes %}<span>{{ oeuvre.duree_secondes|duree }}</span>{% endif %}</p>{% endif %}
 </div>
-
-{% if tacet %}<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Vous avez indiqué ne pas jouer ce morceau (tacet). Changez-le dans <a href="#choix">« Ma partie »</a>, plus bas.</p></div>{% endif %}
 
 {% for demande in demandes %}
 <div class="alerte {% if demande.etat == 'echec' %}danger{% else %}info{% endif %} section">
@@ -41,8 +31,7 @@
 <div class="alerte info section" id="couper-pages-doubles">
   {% icone "couper" %}
   <div>
-    <p class="sans-marge"><strong>{% if doubles|length == 1 %}Une partie a{% else %}{{ doubles|length }} parties ont{% endif %} deux pages côte à côte sur chaque feuille.</strong>
-      Coupées en deux, elles se lisent page par page, en plus grand.</p>
+    <p class="sans-marge"><strong>{% if doubles|length == 1 %}Une partie a{% else %}{{ doubles|length }} parties ont{% endif %} deux pages côte à côte sur chaque feuille.</strong></p>
     <form method="post" class="marge-haut-petite" data-confirmer="Chaque feuille double devient deux pages, dans {% if doubles|length == 1 %}une partie{% else %}{{ doubles|length }} parties{% endif %} ; vos annotations suivent et les feuilles entières restent dans «&nbsp;Versions précédentes&nbsp;»." data-confirmer-titre="Couper les pages doubles ?" data-confirmer-bouton="Couper en deux">{% csrf_token %}
       <input type="hidden" name="action" value="couper_pages_doubles">
       <button type="submit" class="bouton">Couper les pages doubles en deux</button>
@@ -55,56 +44,57 @@
 
 {# Mode jeu : ce qui sert à jouer est au-dessus ; le reste, replié. Rien n'est retiré, les droits sont les mêmes (§8.2). #}
 {% if mode_jeu %}<details class="section gestion" id="gestion"{% if gestion_ouverte %} open{% endif %}>
-<summary><h2>Modifier ce morceau</h2></summary>{% endif %}
-<section class="section" aria-labelledby="titre-parties">
-  <div class="carte-entete"><h2 id="titre-parties">Parties ({{ parties|length }})</h2>
-    <a class="bouton secondaire petit" href="{% url 'importation:deposer' %}">{% icone "import" 18 %}Ajouter des parties</a></div>
+<summary class="entree">{% icone "reglages" %}<h2 class="titre texte">Modifier ce morceau</h2>{% icone "chevron_bas" 20 %}</summary>
+<div class="lots">{% else %}<div class="lots section">{% endif %}
+<section class="large" aria-labelledby="titre-parties">
   {% if parties %}
-  <ul class="cartes-parties">
+  <details class="liste-parties"{% if parties|length <= 12 or partie_ouverte %} open{% endif %}>
+  <summary class="entree"><h2 class="titre texte" id="titre-parties">Parties</h2><span class="nombre">{{ parties|length }}</span>{% icone "chevron_bas" 20 %}</summary>
+  <ul>
     {% for partie in parties %}
-    <li class="carte carte-partie{% if partie.est_la_mienne %} la-mienne{% endif %}" id="partie-{{ partie.uuid }}">
-      <a class="vignette-partie" href="{% url 'lecteur:partie' partie.uuid %}" title="Lire">
-        <img src="{% vignette partie.fichier.sha256 0 400 %}" alt="Première page de {{ partie.libelle_affiche }}" loading="lazy" width="120" height="170">
-      </a>
+    <li class="carte-partie{% if partie.est_la_mienne %} la-mienne{% endif %}" id="partie-{{ partie.uuid }}">
+      <span class="vignette-partie" aria-hidden="true"><img src="{% vignette_titre partie %}" alt="" loading="lazy" width="560" height="728"></span>
       <div class="corps-partie">
-        <h3 class="sans-marge">{{ partie.libelle_affiche }}{% if partie.est_la_mienne %} <span class="badge succes">Ma partie</span>{% endif %}</h3>
-        <p class="discret petit sans-marge">{{ partie.get_type_display }} · {{ partie.fichier.nb_pages }} page{{ partie.fichier.nb_pages|pluralize }}{% if partie.ordre_lecture %} · ordre de lecture avec reprises{% endif %}{% if partie.fichier.etat != 'ok' %} · <span class="texte-danger">{{ partie.fichier.get_etat_display }}</span>{% endif %}</p>
-        <div class="actions marge-haut-petite">
-          <a class="bouton secondaire petit" href="{% url 'lecteur:partie' partie.uuid %}">{% icone "lire" 18 %}Lire</a>
-          <a class="bouton discret petit" href="{% url 'web:exporter_annote' partie.uuid %}">{% icone "imprimer" 18 %}Export annoté</a>
-          {% if partie.peut_remplacer %}<a class="bouton discret petit" href="{% url 'web:partie_remplacer' partie.uuid %}">{% icone "televerser" 18 %}Remplacer le PDF</a>{% endif %}
-          {% if parties|length > 1 %}
-          <span class="ordre-partie">
-            <form method="post" class="en-ligne">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="monter">
-              <button type="submit" class="bouton-icone" title="Placer avant"{% if forloop.first %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Placer avant" classe="retourne" %}</button></form>
-            <form method="post" class="en-ligne">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="descendre">
-              <button type="submit" class="bouton-icone" title="Placer après"{% if forloop.last %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Placer après" %}</button></form>
-          </span>
-          {% endif %}
+        <h3 id="nom-{{ partie.uuid }}">{{ partie.libelle_affiche }}</h3>
+        <p>{% if partie.est_la_mienne %}<b>Ma partie</b> · {% endif %}{{ partie.fichier.nb_pages }} page{{ partie.fichier.nb_pages|pluralize }}{% if partie.ordre_lecture %} · reprises{% endif %}{% if partie.fichier.etat != 'ok' %} · <span class="texte-danger">{{ partie.fichier.get_etat_display }}</span>{% endif %}</p>
+        <a class="lire" href="{% url 'lecteur:partie' partie.uuid %}" aria-describedby="nom-{{ partie.uuid }}"><span class="visuellement-cache">Lire</span></a>
+      </div>
+      <details class="deroulant">
+        <summary class="bouton-icone" title="Autres actions">{% icone "points" 20 %}<span class="visuellement-cache">Autres actions : {{ partie.libelle_affiche }}</span></summary>
+        <div class="deroulant-panneau">
+          <a class="si-script" href="#modifier-{{ partie.uuid }}">{% icone "modifier" 18 %}Modifier cette partie</a>
+          {% if partie.peut_remplacer %}<a href="{% url 'web:partie_remplacer' partie.uuid %}">{% icone "televerser" 18 %}Remplacer le PDF</a>{% endif %}
+          <a href="{% url 'web:exporter_annote' partie.uuid %}">{% icone "imprimer" 18 %}Export annoté</a>
+          {% if parties|length > 1 %}<div class="separateur" role="separator"></div>
+          {% if not forloop.first %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="monter">
+            <button type="submit">{% icone "chevron_bas" 18 classe="retourne" %}Placer avant</button></form>{% endif %}
+          {% if not forloop.last %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="descendre">
+            <button type="submit">{% icone "chevron_bas" 18 %}Placer après</button></form>{% endif %}{% endif %}
         </div>
-        <details class="aide-repliable"{% if partie_ouverte == partie.pk %} open{% endif %}>
+      </details>
+      <div class="suite-partie">
+        <details class="aide-repliable modifier-partie" id="modifier-{{ partie.uuid }}"{% if partie_ouverte == partie.pk %} open{% endif %}>
           <summary>Modifier cette partie</summary>
-          <form method="post" class="formulaire marge-haut-petite" action="#partie-{{ partie.uuid }}">{% csrf_token %}
+          <form method="post" class="formulaire" action="#partie-{{ partie.uuid }}">{% csrf_token %}
             <input type="hidden" name="action" value="partie"><input type="hidden" name="partie" value="{{ partie.uuid }}">
             <div class="grille-champs">{% include "web/_formulaire.html" with formulaire=partie.formulaire %}</div>
-            <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer la partie</button></div>
+            <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer<span class="visuellement-cache"> la partie</span></button></div>
           </form>
           {% if partie.a_couper %}
           <form method="post" class="marge-haut-petite" data-confirmer="Chaque feuille double de « {{ partie.libelle_affiche }} » devient deux pages ; vos annotations suivent et les feuilles entières restent dans «&nbsp;Versions précédentes&nbsp;»." data-confirmer-titre="Couper les pages doubles ?" data-confirmer-bouton="Couper en deux">{% csrf_token %}
             <input type="hidden" name="action" value="couper_pages_doubles"><input type="hidden" name="partie" value="{{ partie.uuid }}">
-            <button type="submit" class="bouton discret petit">{% icone "couper" 18 %}Couper ses pages doubles en deux</button>
+            <button type="submit" class="bouton discret">{% icone "couper" 18 %}Couper ses pages doubles en deux</button>
           </form>
           {% endif %}
           {% if partie.peut_supprimer %}<form method="post" class="marge-haut-petite" data-confirmer="La partie « {{ partie.libelle_affiche }} » ira à la corbeille, avec ses annotations. Vous pourrez la restaurer." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
             <input type="hidden" name="action" value="corbeille_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}">
-            <button type="submit" class="bouton discret petit texte-danger">{% icone "corbeille" 18 %}Mettre cette partie à la corbeille</button>
+            <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" 18 %}Mettre cette partie à la corbeille</button>
           </form>{% endif %}
         </details>
         {% if partie.a_reprendre %}
-        <form method="post" class="reprendre-annotations">{% csrf_token %}
+        <form method="post">{% csrf_token %}
           <input type="hidden" name="action" value="reprendre_annotations"><input type="hidden" name="partie" value="{{ partie.uuid }}">
-          <p class="discret">Vous aviez {{ partie.a_reprendre }} annotation{{ partie.a_reprendre|pluralize }} sur la version précédente.</p>
-          <button type="submit" class="bouton secondaire petit">{% icone "modifier" 18 %}{% if partie.a_reprendre == 1 %}Reprendre mon annotation{% else %}Reprendre mes {{ partie.a_reprendre }} annotations{% endif %} de l'ancienne version</button>
+          <button type="submit" class="bouton secondaire">{% icone "modifier" 18 %}{% if partie.a_reprendre == 1 %}Reprendre mon annotation{% else %}Reprendre mes {{ partie.a_reprendre }} annotations{% endif %} de l'ancienne version</button>
         </form>
         {% endif %}
         {% if partie.anciennes %}
@@ -112,13 +102,13 @@
           <summary>Versions précédentes ({{ partie.anciennes|length }})</summary>
           <ul class="liste sans-cadre">
             {% for ancienne in partie.anciennes %}
-            <li><div class="principal"><a class="titre" href="{% url 'lecteur:partie' ancienne.uuid %}">Version du {{ ancienne.fichier.cree_le|date:"j F Y" }}</a><span class="meta">{{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }} · ses annotations restent attachées à cette version</span></div></li>
+            <li><div class="principal"><a class="titre" href="{% url 'lecteur:partie' ancienne.uuid %}">Version du {{ ancienne.fichier.cree_le|date:"j F Y" }}</a><span class="meta">{{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }}, avec ses annotations</span></div></li>
             {% endfor %}
           </ul>
           {% if partie.feuille_entiere and partie.peut_remplacer and partie.peut_supprimer %}
           <form method="post" class="marge-haut-petite" data-confirmer="La partie montrera de nouveau ses feuilles entières. Les pages coupées iront à la corbeille, avec les annotations écrites dessus depuis la découpe." data-confirmer-titre="Revenir aux feuilles entières ?" data-confirmer-bouton="Revenir aux feuilles entières">{% csrf_token %}
             <input type="hidden" name="action" value="feuille_entiere"><input type="hidden" name="partie" value="{{ partie.uuid }}">
-            <button type="submit" class="bouton discret petit">Revenir aux feuilles entières (avant la découpe)</button>
+            <button type="submit" class="bouton discret">Revenir aux feuilles entières (avant la découpe)</button>
           </form>
           {% endif %}
         </details>
@@ -127,78 +117,68 @@
     </li>
     {% endfor %}
   </ul>
+  <a class="entree" href="{% url 'importation:deposer' %}">{% icone "plus" %}<span class="texte"><span class="titre">Ajouter des parties</span></span></a>
+  </details>
   {% else %}
+  <h2 class="titre-lot" id="titre-parties">Parties</h2>
   <div class="vide compact"><span class="medaillon">{% icone "partition" %}</span><h3>Pas encore de partie</h3>
-    <p>Importez le PDF ou des photos de ce morceau : rattachez-les à « {{ oeuvre.titre }} » au moment de la vérification.</p>
+    <p>Importez-la, puis choisissez ce morceau.</p>
     <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a></div></div>
   {% endif %}
 </section>
 
 {% if parties %}
-<section class="section carte" id="choix" aria-labelledby="titre-choix">
-  <div class="carte-entete"><h2 id="titre-choix">Ma partie</h2></div>
-  <p class="discret">Partitions trouve la partie de chacun d'après ses pupitres. Si ce n'est pas la bonne, choisissez-la ici, pour une formation ou partout.</p>
+<section id="choix" aria-labelledby="titre-choix">
   {% for bloc in choix %}
-  <h3 class="petit-titre">{{ bloc.compte.profil.nom_affiche|default:bloc.compte.get_username }}</h3>
-  <div class="tableau-defilant">
-    <table class="tableau">
-      <thead><tr><th>Où</th><th>Partie trouvée</th><th>Choix</th></tr></thead>
-      <tbody>
-        {% for ligne in bloc.lignes %}
-        <tr>
-          <td>{% if ligne.ensemble %}{{ ligne.ensemble.nom }}{% else %}Partout{% endif %}</td>
-          <td>{% if ligne.trouvee %}{{ ligne.trouvee.libelle_affiche }}{% elif ligne.tacet %}<span class="badge">Tacet</span>{% else %}<span class="badge attention">Pas de partie</span>{% endif %}</td>
-          <td>
-            <form method="post" class="choix-partie">{% csrf_token %}
-              <input type="hidden" name="action" value="choix"><input type="hidden" name="compte" value="{{ bloc.compte.pk }}">
-              <input type="hidden" name="ensemble" value="{% if ligne.ensemble %}{{ ligne.ensemble.uuid }}{% endif %}">
-              <label class="visuellement-cache" for="choix-{{ bloc.compte.pk }}-{{ forloop.counter }}">Partie choisie</label>
-              <select id="choix-{{ bloc.compte.pk }}-{{ forloop.counter }}" name="partie">
-                <option value="auto"{% if ligne.valeur == 'auto' %} selected{% endif %}>Automatique</option>
-                {% for partie in parties %}<option value="{{ partie.uuid }}"{% if ligne.valeur == partie.uuid|stringformat:"s" %} selected{% endif %}>{{ partie.libelle_affiche }}</option>{% endfor %}
-                <option value="tacet"{% if ligne.valeur == 'tacet' %} selected{% endif %}>Je ne joue pas ce morceau</option>
-              </select>
-              <button type="submit" class="bouton secondaire petit">Enregistrer</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <h2 class="titre-lot"{% if forloop.first %} id="titre-choix"{% endif %}>{% if bloc.compte == user %}Ma partie{% else %}Partie de {{ bloc.compte.profil.nom_affiche|default:bloc.compte.get_username }}{% endif %}</h2>
+  <ul class="lot">
+    {% for ligne in bloc.lignes %}
+    <li>
+      <form method="post" class="entree choix-partie">{% csrf_token %}
+        <input type="hidden" name="action" value="choix"><input type="hidden" name="compte" value="{{ bloc.compte.pk }}">
+        <input type="hidden" name="ensemble" value="{% if ligne.ensemble %}{{ ligne.ensemble.uuid }}{% endif %}">
+        <label class="titre" for="choix-{{ bloc.compte.pk }}-{{ forloop.counter }}">{% if ligne.ensemble %}{{ ligne.ensemble.nom }}{% else %}Partout{% endif %}</label>
+        <select id="choix-{{ bloc.compte.pk }}-{{ forloop.counter }}" name="partie">
+          <option value="auto"{% if ligne.valeur == 'auto' %} selected{% endif %}>Auto{% if ligne.valeur == 'auto' %} : {% if ligne.trouvee %}{{ ligne.court }}{% elif ligne.tacet %}tacet{% else %}aucune partie{% endif %}{% endif %}</option>
+          {% for partie in parties %}<option value="{{ partie.uuid }}"{% if ligne.valeur == partie.uuid|stringformat:"s" %} selected{% endif %}>{{ partie.libelle_affiche }}</option>{% endfor %}
+          <option value="tacet"{% if ligne.valeur == 'tacet' %} selected{% endif %}>Je ne joue pas ce morceau</option>
+        </select>
+        <button type="submit" class="bouton-icone cadre" title="Enregistrer">{% icone "coche" titre="Enregistrer" %}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
   {% endfor %}
 </section>
 {% endif %}
 
-<div class="grille deux section">
-  <section class="carte" id="repertoire" aria-labelledby="titre-repertoire">
-    <div class="carte-entete"><h2 id="titre-repertoire">Répertoire des formations</h2></div>
-    {% if formations %}
-    <ul class="liste sans-cadre">
-      {% for f in formations %}
-      <li>
-        <span class="pastille-couleur" style="--couleur: {{ f.ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>
-        <div class="principal"><a class="titre" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
-          <span class="meta">{% if f.ligne %}{{ f.ligne.get_statut_display }}{% else %}Pas au répertoire{% endif %}</span></div>
-        {% if f.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
-          <input type="hidden" name="action" value="repertoire"><input type="hidden" name="ensemble" value="{{ f.ensemble.uuid }}">
-          <label class="visuellement-cache" for="statut-{{ f.ensemble.pk }}">Statut dans {{ f.ensemble.nom }}</label>
-          <select id="statut-{{ f.ensemble.pk }}" name="statut" onchange="this.form.requestSubmit()">
-            {% if not f.ligne %}<option value="" selected>—</option>{% endif %}
-            {% for valeur, libelle in statuts %}<option value="{{ valeur }}"{% if f.ligne.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
-            {% if f.ligne %}<option value="retirer">Retirer du répertoire</option>{% endif %}
-          </select>
-          <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-        </form>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}<p class="discret sans-marge">Aucune formation. <a href="{% url 'web:ensembles' %}">Créer une formation</a></p>{% endif %}
-  </section>
+<section id="repertoire" aria-labelledby="titre-repertoire">
+  <h2 class="titre-lot" id="titre-repertoire">Répertoire des formations</h2>
+  <ul class="lot">
+    {% for f in formations %}
+    <li class="entree au-choix">
+      {% sigle f.ensemble %}
+      <a class="titre texte" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
+      {% if f.modifiable %}<form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="repertoire"><input type="hidden" name="ensemble" value="{{ f.ensemble.uuid }}">
+        <label class="visuellement-cache" for="statut-{{ f.ensemble.pk }}">Statut dans {{ f.ensemble.nom }}</label>
+        <select id="statut-{{ f.ensemble.pk }}" name="statut" onchange="this.form.requestSubmit()">
+          {% if not f.ligne %}<option value="" selected>Pas au répertoire</option>{% endif %}
+          {% for valeur, libelle in statuts %}<option value="{{ valeur }}"{% if f.ligne.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+          {% if f.ligne %}<option value="retirer">Retirer du répertoire</option>{% endif %}
+        </select>
+        <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
+      </form>{% else %}<span class="valeur">{{ f.ligne.get_statut_display }}</span>{% endif %}
+    </li>
+    {% empty %}<li><a class="entree" href="{% url 'web:ensembles' %}">{% icone "plus" %}<span class="texte"><span class="titre">Créer une formation</span></span></a></li>
+    {% endfor %}
+  </ul>
+</section>
 
-  <section class="carte" aria-labelledby="titre-fiche">
-    <div class="carte-entete"><h2 id="titre-fiche">Fiche</h2><button type="button" class="bouton-lien" data-ouvrir-dialogue="dialogue-fiche">Modifier</button></div>
-    <dl class="fiche">
+<section aria-labelledby="titre-fiche">
+  <h2 class="titre-lot" id="titre-fiche">Fiche</h2>
+  <div class="lot">
+    {% if oeuvre.tempo or oeuvre.parolier or oeuvre.annee or oeuvre.editeur or oeuvre.niveau or oeuvre.etiquettes or oeuvre.notes %}<dl class="fiche">
       {% if oeuvre.tempo %}<dt>Tempo</dt><dd>{{ oeuvre.tempo }}</dd>{% endif %}
       {% if oeuvre.parolier %}<dt>Parolier</dt><dd>{{ oeuvre.parolier }}</dd>{% endif %}
       {% if oeuvre.annee %}<dt>Année</dt><dd>{{ oeuvre.annee }}</dd>{% endif %}
@@ -206,13 +186,15 @@
       {% if oeuvre.niveau %}<dt>Niveau</dt><dd>{{ oeuvre.niveau }}</dd>{% endif %}
       {% if oeuvre.etiquettes %}<dt>Étiquettes</dt><dd>{% for e in oeuvre.etiquettes %}<span class="badge">{{ e }}</span> {% endfor %}</dd>{% endif %}
       {% if oeuvre.notes %}<dt>Notes</dt><dd>{{ oeuvre.notes|linebreaksbr }}</dd>{% endif %}
-      <dt>Historique</dt><dd><a href="{% url 'web:historique' %}?objet={{ oeuvre.uuid }}">{% if est_administrateur %}Voir les changements{% else %}Vos changements{% endif %}</a></dd>
-    </dl>
-    {% if peut_supprimer %}<form method="post" class="marge-haut" data-confirmer="« {{ oeuvre.titre }} » ira à la corbeille, avec ses parties et leurs annotations. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+    </dl>{% endif %}
+    {% if mode_jeu %}<button type="button" class="entree" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}<span class="texte"><span class="titre">Modifier la fiche</span></span></button>{% endif %}
+    <a class="entree" href="{% url 'web:historique' %}?objet={{ oeuvre.uuid }}">{% icone "historique" %}<span class="texte"><span class="titre">{% if est_administrateur %}Voir les changements{% else %}Vos changements{% endif %}</span></span>{% icone "chevron_droite" 20 %}</a>
+    {% if peut_supprimer %}<form method="post" data-confirmer="« {{ oeuvre.titre }} » ira à la corbeille, avec ses parties et leurs annotations. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
       <input type="hidden" name="action" value="corbeille">
-      <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre l'œuvre à la corbeille</button>
+      <button type="submit" class="entree danger">{% icone "corbeille" %}<span class="texte"><span class="titre">Mettre à la corbeille</span></span></button>
     </form>{% endif %}
-  </section>
+  </div>
+</section>
 </div>
 {% if mode_jeu %}</details>{% endif %}
 

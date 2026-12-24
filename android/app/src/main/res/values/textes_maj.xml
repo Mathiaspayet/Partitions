@@ -4,18 +4,19 @@
     <string name="maj_titre">Mise à jour de l\'appli</string>
     <string name="maj_bandeau">Mise à jour disponible (version %1$s). Vos partitions et annotations restent.</string>
     <string name="maj_bandeau_action">Voir</string>
-    <string name="maj_installee">Version installée : %1$s (n° %2$d).</string>
-    <string name="maj_prete">Nouvelle version prête : %1$s</string>
-    <string name="maj_explication">Avant l\'installation, la tablette envoie ses modifications au NAS. L\'appli redémarre ensuite d\'elle-même ; vos partitions, annotations et réglages restent sur la tablette.</string>
+    <string name="maj_installee">Version installée</string>
+    <string name="maj_prete">Version %1$s prête</string>
+    <string name="maj_explication">Vos modifications partent d\'abord au NAS, puis l\'appli redémarre. Partitions, annotations et réglages restent.</string>
     <string name="maj_installer">Installer la mise à jour</string>
     <string name="maj_envoi_en_cours">Envoi des modifications au NAS…</string>
     <string name="maj_a_jour">L\'appli est à jour</string>
-    <string name="maj_a_jour_explication">À chaque synchronisation, la tablette regarde si le NAS propose une version plus récente et la télécharge d\'avance.</string>
     <string name="maj_verifier">Vérifier maintenant</string>
     <string name="maj_verification">Vérification…</string>
-    <string name="maj_rien_de_neuf">Le NAS ne propose pas de version plus récente pour l\'instant (ou il ne répond pas).</string>
-    <string name="maj_attente_wifi">Une nouvelle version (%1$s) attend le Wi-Fi</string>
-    <string name="maj_attente_wifi_explication">Vous êtes en données mobiles : pour ne pas consommer votre forfait, l\'appli ne l\'a pas téléchargée (%1$s). Elle viendra toute seule à la prochaine synchronisation en Wi-Fi.</string>
+    <string name="maj_rien_de_neuf">Pas de version plus récente, ou le NAS ne répond pas.</string>
+    <string name="maj_attente_wifi">La version %1$s attend le Wi-Fi</string>
+    <string name="maj_attente_wifi_explication">Elle viendra toute seule au prochain Wi-Fi, ou tout de suite sur votre forfait (%1$s).</string>
     <string name="maj_telecharger">Télécharger maintenant</string>
     <string name="maj_telechargement">Téléchargement…</string>
+    <string name="maj_installee_valeur">%1$s (n° %2$d)</string>
+    <string name="maj_plus_tard">Après la scène</string>
 </resources>

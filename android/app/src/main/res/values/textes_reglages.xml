@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Textes du module « reglages ». Seul ce module modifie ce fichier (préfixe reglages_). -->
-<resources>
-    <string name="reglages_titre">Réglages</string>
-    <string name="reglages_titre_affichage">Affichage</string>
-    <string name="reglages_titre_perimetre">Partitions gardées sur la tablette</string>
-</resources>

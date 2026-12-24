@@ -4,6 +4,7 @@ déplacé pendant la lecture, introuvable (503 + vérification), altéré (409),
 """
 import builtins
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from bibliotheque.models import Fichier, Historique, Tache
 from synchro import fichiers
@@ -214,6 +216,28 @@ class MiniaturesTests(AvecTablette, DossiersTemporaires, TestCase):
         self.assertNotIn("erreur", hors.json())
         inconnue = self.miniature(sha256="a" * 64)
         self.assertEqual((inconnue.status_code, inconnue.json()["erreur"]), (404, "fichier_introuvable"))
+
+    def test_titre_de_la_page(self):
+        """?cadre=titre : 560 × 728, à l'endroit ; mêmes en-têtes que la page entière."""
+        reponse = self.miniature(requete="cadre=titre")
+        self.assertEqual((reponse.status_code, reponse["Content-Type"]), (200, "image/jpeg"))
+        with Image.open(io.BytesIO(contenu(reponse))) as image:
+            self.assertEqual(image.size, (560, 728))
+        etag = reponse["ETag"]
+        self.assertEqual(etag, f'"{self.fichier.sha256}-0-titre"')
+        self.assertEqual(reponse["Cache-Control"], "private, max-age=604800")
+        self.assertEqual(self.miniature(requete="cadre=titre", HTTP_IF_NONE_MATCH=etag).status_code, 304)
+        tournee = self.miniature(page=1, requete="cadre=titre&rotation=90&zone=0-510")
+        self.assertEqual((tournee.status_code, tournee["ETag"]), (200, f'"{self.fichier.sha256}-1-titre-r90-z0-510"'))
+
+    def test_titre_refuse(self):
+        for requete in ("cadre=pied", "cadre=", "cadre=titre&rotation=45", "cadre=titre&zone=5", "cadre=titre&zone=600-500"):
+            with self.subTest(requete):
+                reponse = self.miniature(requete=requete)
+                self.assertEqual(reponse.status_code, 400)
+                self.assertNotIn("erreur", reponse.json())
+        self.assertEqual(self.miniature(page=self.fichier.nb_pages, requete="cadre=titre").status_code, 404)
+        self.assertEqual(self.miniature(sha256="a" * 64, requete="cadre=titre").status_code, 404)
 
     def test_pdf_absent_du_disque(self):
         self.fichier.chemin_absolu.unlink()

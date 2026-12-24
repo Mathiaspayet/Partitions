@@ -9,14 +9,35 @@ function enregistrement(page) {
   return page.waitForRequest((requete) => requete.method() === "POST" && requete.url().endsWith("/enregistrer"));
 }
 
-test("« Créer plutôt une nouvelle œuvre » oublie la partie à remplacer", async ({ page }) => {
+test("au téléphone : ce qui ne sera pas rangé se lit à côté de « Valider »", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await connecter(page);
+  await page.goto(`/import/${DONNEES.import}/`);
+  await expect(page.getByText("Ses champs vides seront complétés avec ce qui a été lu")).toBeVisible();
+
+  const details = page.locator(".barre-details");
+  await expect(details).toHaveText("");
+  let envoi = enregistrement(page);
+  await page.locator(".case-vignette").last().hover();
+  await page.getByRole("button", { name: "Ignorer la page 2" }).click();
+  await envoi;
+  await expect(details.getByText("1 page ignorée", { exact: true })).toBeInViewport({ ratio: 1 });
+
+  // Remise en place : l'essai suivant part de la proposition entière.
+  envoi = enregistrement(page);
+  await page.getByRole("button", { name: "Ajouter à la partie précédente" }).click();
+  expect(JSON.parse((await envoi).postData()).proposition.segments[0].fin).toBe(1);
+  await expect(details.getByText("page ignorée")).toHaveCount(0);
+});
+
+test("« Créer plutôt un nouveau morceau » oublie la partie à remplacer", async ({ page }) => {
   await connecter(page);
   await page.goto(`/import/${DONNEES.import}/`);
   // L'analyse a rattaché l'œuvre connue et proposé de remplacer sa clarinette.
   await expect(page.locator("#remplace-0")).toHaveValue(DONNEES.partie);
 
   const envoi = enregistrement(page);
-  await page.getByRole("button", { name: "Créer plutôt une nouvelle œuvre" }).click();
+  await page.getByRole("button", { name: "Créer plutôt un nouveau morceau" }).click();
   const corps = JSON.parse((await envoi).postData());
   expect(corps.proposition.oeuvres[0].existante).toBeFalsy();
   expect(corps.proposition.segments[0].remplace).toBeNull();
@@ -28,6 +49,6 @@ test("« Créer plutôt une nouvelle œuvre » oublie la partie à remplacer", a
   // En rouvrant la page, c'est toujours une nouvelle œuvre.
   await expect(page.getByText("Enregistré", { exact: false }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Nouvelle œuvre", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Nouveau morceau", { exact: true }).first()).toBeVisible();
   await expect(page.locator("#remplace-0")).toHaveCount(0);
 });

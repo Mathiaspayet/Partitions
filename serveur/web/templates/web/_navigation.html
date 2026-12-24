@@ -1,20 +1,19 @@
-{# Liens du menu principal (inclus deux fois : barre large et menu « Menu » des petits écrans) ; le mode jeu a le sien, plus court (§8.2). #}
+{# Onglets de l'en-tête (ordinateur, iPad) ; sur un téléphone, voir _barre_bas.html. Le mode jeu a les siens (§8.2). « nav-large » : retiré d'un iPad debout, faute de place ; « nav-plus » le remplace (partitions.css). #}
+<ul class="navigation">
 {% if mode_jeu %}
-<ul class="navigation">
-  <li><a href="{% url 'web:accueil' %}"{% if rubrique == 'accueil' %} aria-current="page"{% endif %}>{% icone "accueil" %}Accueil</a></li>
-  <li><a href="{% url 'web:ensembles' %}"{% if rubrique == 'formations' %} aria-current="page"{% endif %}>{% icone "formations" %}Formations</a></li>
-  <li><a href="{% url 'web:bibliotheque' %}"{% if rubrique == 'bibliotheque' %} aria-current="page"{% endif %}>{% icone "bibliotheque" %}Morceaux</a></li>
-  <li><a href="{% url 'web:setlists' %}"{% if rubrique == 'setlists' %} aria-current="page"{% endif %}>{% icone "setlists" %}Setlists</a></li>
-  <li><a href="{% url 'importation:liste' %}"{% if rubrique == 'import' %} aria-current="page"{% endif %}>{% icone "import" %}Ajouter{% if nb_a_verifier %} <span class="pastille" title="{{ nb_a_verifier }} import{{ nb_a_verifier|pluralize }} à vérifier">{{ nb_a_verifier }}</span>{% endif %}</a></li>
-  <li><a href="{% url 'web:mon_compte' %}"{% if rubrique == 'compte' or rubrique == 'tablettes' or rubrique == 'reglages' %} aria-current="page"{% endif %}>{% icone "utilisateur" %}Mon compte</a></li>
-</ul>
+  <li class="nav-large"><a href="{% url 'web:accueil' %}"{% if rubrique == 'accueil' %} aria-current="page"{% endif %}>Accueil</a></li>
+  <li><a href="{% url 'web:ensembles' %}"{% if rubrique == 'formations' %} aria-current="page"{% endif %}>Formations</a></li>
+  <li><a href="{% url 'web:bibliotheque' %}"{% if rubrique == 'bibliotheque' %} aria-current="page"{% endif %}>Morceaux</a></li>
+  <li><a href="{% url 'web:setlists' %}"{% if rubrique == 'setlists' %} aria-current="page"{% endif %}>Setlists</a></li>
+  <li><a href="{% url 'importation:liste' %}"{% if rubrique == 'import' %} aria-current="page"{% endif %}>Ajouter{% if nb_a_verifier %} <span class="pastille" title="{{ nb_a_verifier }} à vérifier">{{ nb_a_verifier }}</span>{% endif %}</a></li>
+  <li class="nav-large"><a href="{% url 'web:mon_compte' %}"{% if rubrique == 'compte' or rubrique == 'tablettes' or rubrique == 'reglages' %} aria-current="page"{% endif %}>Mon compte</a></li>
 {% else %}
-<ul class="navigation">
-  <li><a href="{% url 'web:bibliotheque' %}"{% if rubrique == 'bibliotheque' %} aria-current="page"{% endif %}>{% icone "bibliotheque" %}Bibliothèque</a></li>
-  <li><a href="{% url 'importation:liste' %}"{% if rubrique == 'import' %} aria-current="page"{% endif %}>{% icone "import" %}Import{% if nb_a_verifier %} <span class="pastille" title="{{ nb_a_verifier }} import{{ nb_a_verifier|pluralize }} à vérifier">{{ nb_a_verifier }}</span>{% endif %}</a></li>
-  <li><a href="{% url 'web:ensembles' %}"{% if rubrique == 'formations' %} aria-current="page"{% endif %}>{% icone "formations" %}Formations</a></li>
-  <li><a href="{% url 'web:setlists' %}"{% if rubrique == 'setlists' %} aria-current="page"{% endif %}>{% icone "setlists" %}Setlists</a></li>
-  <li><a href="{% url 'synchro:tablettes' %}"{% if rubrique == 'tablettes' %} aria-current="page"{% endif %}>{% icone "tablettes" %}Tablettes</a></li>
-  <li><a href="{% url 'web:reglages' %}"{% if rubrique == 'reglages' %} aria-current="page"{% endif %}>{% icone "reglages" %}Réglages</a></li>
-</ul>
+  <li><a href="{% url 'web:bibliotheque' %}"{% if rubrique == 'bibliotheque' %} aria-current="page"{% endif %}>Bibliothèque</a></li>
+  <li><a href="{% url 'importation:liste' %}"{% if rubrique == 'import' %} aria-current="page"{% endif %}>Import{% if nb_a_verifier %} <span class="pastille" title="{{ nb_a_verifier }} à vérifier">{{ nb_a_verifier }}</span>{% endif %}</a></li>
+  <li><a href="{% url 'web:ensembles' %}"{% if rubrique == 'formations' %} aria-current="page"{% endif %}>Formations</a></li>
+  <li><a href="{% url 'web:setlists' %}"{% if rubrique == 'setlists' %} aria-current="page"{% endif %}>Setlists</a></li>
+  <li class="nav-large"><a href="{% url 'synchro:tablettes' %}"{% if rubrique == 'tablettes' %} aria-current="page"{% endif %}>Tablettes</a></li>
+  <li class="nav-large"><a href="{% url 'web:reglages' %}"{% if rubrique == 'reglages' %} aria-current="page"{% endif %}>Réglages</a></li>
+  <li class="nav-plus"><a href="{% url 'web:plus' %}"{% if rubrique == 'plus' or rubrique == 'tablettes' or rubrique == 'reglages' or rubrique == 'compte' %} aria-current="page"{% endif %}>Plus</a></li>
 {% endif %}
+</ul>

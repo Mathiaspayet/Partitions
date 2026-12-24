@@ -12,7 +12,7 @@ pédale qui se comporte comme un clavier convient.
 
 ## 2. Apprendre la pédale à l'appli
 
-1. Dans l'appli Partitions, ouvrez **Réglages**, puis **Tourne-page**.
+1. Dans l'appli Partitions, ouvrez **Plus**, puis **Tourne-page**.
 2. Touchez **Apprendre pas à pas** (ou **Apprendre**, pour une seule touche).
 3. Appuyez sur la pédale qui doit **avancer**, puis sur celle qui doit **reculer**, quand l'appli le
    demande.
@@ -29,19 +29,19 @@ Les boutons de page d'une liseuse s'apprennent de la même façon.
 - Dans une setlist, après la dernière page d'un morceau, elle affiche le début du suivant.
 - Si la pédale se déconnecte, un petit voyant rouge « Pédale déconnectée » s'allume. Rien d'autre ne
   bouge : touchez les bords de l'écran pour tourner les pages, le temps de rallumer la pédale (elle
-  se reconnecte seule). Cela marche aussi en scène avec l'option **En scène, pédale seulement** :
+  se reconnecte seule). Cela marche aussi en scène, « pédale seulement » compris :
   tant que le voyant est allumé, le toucher reprend le relais ; dès que la pédale revient, les bords
   de l'écran redeviennent inertes. Inutile de quitter la scène.
 
 ## La pédale ne tourne plus les pages
 
 Le voyant rouge n'est pas allumé, mais rien ne se passe quand vous appuyez. En scène, avec l'option
-**En scène, pédale seulement**, le toucher ne tourne alors rien : maintenez d'abord 2 secondes l'icône
+**Pédale seulement**, le toucher ne tourne alors rien : maintenez d'abord 2 secondes l'icône
 **Quitter la scène** (en haut à gauche), puis tournez les pages au doigt le temps de régler la pédale.
 
 1. Vérifiez que la pédale est toujours en mode **clavier** (selon sa notice) : certaines pédales
    changent de mode quand on appuie longtemps sur un bouton.
-2. Ouvrez **Réglages**, puis **Tourne-page**, et appuyez sur la pédale dans le bloc **Essayez** :
+2. Ouvrez **Plus**, puis **Tourne-page**, et appuyez sur la pédale dans le bloc **Essai** :
    l'action reçue s'y affiche. Si rien ne s'affiche, la touche n'est pas reconnue.
 3. Apprenez-la de nouveau : **Apprendre pas à pas**, puis appuyez sur chaque pédale quand l'appli
    le demande.
@@ -57,5 +57,5 @@ barre d'espace. N et P passent au morceau suivant ou précédent.
 
 - Essayez la pédale en répétition avant le concert.
 - Gardez des piles neuves (ou un câble de charge) dans l'étui.
-- En scène, l'option **En scène, pédale seulement** évite qu'un frôlement de l'écran tourne la page
+- En scène, l'option **Pédale seulement** (**Plus**, puis **Mode scène**) évite qu'un frôlement de l'écran tourne la page
   (sauf si la pédale se déconnecte : le toucher reprend alors le relais).

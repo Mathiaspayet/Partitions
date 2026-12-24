@@ -1,99 +1,226 @@
 /*
  * Partitions — charte graphique du site.
  *
- * Papier chaud et clair, encre presque noire, un bleu d'encre pour l'accent ; titres en
- * caractères à empattements (police du système), texte en sans-empattement du système.
- * Thème sombre automatique (réglage de l'appareil), contraste AA, zones tactiles d'au moins 44 px,
- * pages lisibles dès 375 px de large.
+ * Une table grise, des cartes blanches posées dessus, sans cadre ni ombre : la différence de fond suffit. Chaque
+ * partition est une vraie feuille, la seule à avoir une ombre. Une seule police (Instrument Sans, embarquée) et une
+ * seule couleur, par petites touches : celle de la formation ; ailleurs, le bleu de l'appli.
+ * Peu de texte : une ligne = une icône, un titre court, une valeur. Jamais une explication.
+ * Nuit automatique (réglage de l'appareil), contraste AA, zones tactiles d'au moins 44 px, pages lisibles dès 320 px.
  *
  * Les composants sont montrés et expliqués sur la page /aide/styles/ (gabarit web/styles.html) :
  * c'est la référence à suivre pour toutes les pages du site.
  *
- * Plan : 1. variables  2. base  3. en-tête et pied  4. mise en page  5. boutons  6. formulaires
- *        7. cartes, listes, tableaux  8. badges, messages, états vides  9. dialogue  10. dépôt
- *        11. miniatures  12. fil d'Ariane, pagination  13. utilitaires
+ * Plan : 1. variables  2. base  3. en-tête, barre du bas, pied  4. mise en page  5. boutons et segments
+ *        6. formulaires, menu, interrupteur  7. cartes, rangées, listes, tableaux  8. badges, messages, états vides
+ *        9. dialogue  10. dépôt  11. pages en petit, sigles  12. fil d'Ariane, pagination  13. utilitaires
  */
 
 /* 1. Variables ------------------------------------------------------------------------------ */
 
+/* Instrument Sans, licence OFL (polices/OFL.txt), graisses 400 à 700 : le fichier de l'appli. ♭ et ♯ y sont ajoutés, et
+   l'apostrophe droite, celle du clavier, y est dessinée comme la courbe ; le texte copié garde la sienne.
+   Les navigateurs gardent le fichier pour de bon (WHITENOISE_IMMUTABLE_FILE_TEST) : une autre version prend un autre nom. */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("polices/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0-B6, U+B8-10FFFF; /* sans son « · », trop serré entre deux mots : la police suivante le dessine */
+}
+
+/* En attendant qu'elle arrive : une police de l'appareil, ramenée à la même largeur, pour que la page ne saute pas. */
+@font-face {
+  font-family: "Partitions attente";
+  src: local("Arial"), local("Roboto"), local("Liberation Sans");
+  font-weight: 400 500;
+  size-adjust: 98%;
+  ascent-override: 99%;
+  descent-override: 25.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Partitions attente";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Liberation Sans Bold");
+  font-weight: 501 700;
+  size-adjust: 94%;
+  ascent-override: 103%;
+  descent-override: 26.5%;
+  line-gap-override: 0%;
+}
+
 :root {
   color-scheme: light dark;
 
-  /* Couleurs (thème clair) */
-  --papier: #f7f3ea;          /* fond de page */
-  --surface: #fffdf8;         /* cartes, champs */
-  --surface-2: #f0eadd;       /* survols, zones secondaires */
-  --ligne: #e4dccc;           /* filets */
-  --ligne-forte: #c9bea9;     /* bords des champs et boutons secondaires */
-  --encre: #1d1b17;           /* texte */
-  --encre-2: #48423a;         /* texte secondaire */
-  --discret: #6a6255;         /* légendes, aides (AA sur papier et surface) */
-  --accent: #1f3a5f;          /* bleu d'encre : liens, éléments actifs */
-  --accent-fond: #1f3a5f;     /* fond des boutons principaux */
-  --accent-fond-survol: #162b47;
-  --accent-doux: #e3e9f1;     /* fonds légers liés à l'accent */
-  --sur-accent: #ffffff;      /* texte posé sur --accent-fond */
-  --danger: #9b2c2c;
-  --danger-fond: #9b2c2c;
-  --danger-fond-survol: #7f2222;
-  --danger-doux: #f7e5e1;
-  --succes: #2f6b3f;
-  --succes-doux: #e2eee2;
-  --attention: #7f5300;
-  --attention-doux: #f7ebd2;
-  --info: #1f3a5f;
-  --info-doux: #e3e9f1;
-  --focus: #3d73b8;           /* anneau de focus clavier */
-  --voile: rgba(29, 24, 16, 0.45);
-  --ombre-1: 0 1px 2px rgba(60, 45, 20, 0.06), 0 2px 8px rgba(60, 45, 20, 0.05);
-  --ombre-2: 0 2px 6px rgba(60, 45, 20, 0.08), 0 12px 32px rgba(60, 45, 20, 0.12);
-  --page-pdf: #ffffff;        /* fond d'une page de partition (toujours blanc) */
+  /* Fonds */
+  --papier: #eeeff1;            /* fond de page (la table) */
+  --surface: #ffffff;           /* cartes, champs, boutons */
+  --surface-2: #f1f2f4;         /* encart dans une carte (invisible sur la table) */
+  --survol: rgba(18, 22, 28, 0.06); /* survol et étiquettes, partout */
+  --fond-archives: #e3e5e8;     /* zone des archivés */
 
-  /* Typographie */
-  --police-titre: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L",
-    P052, Georgia, Cambria, serif;
-  --police-texte: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial,
-    sans-serif;
-  --police-chiffres: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  /* Encres */
+  --encre: #14161a;             /* texte */
+  --encre-2: #5a6069;           /* texte secondaire, aides */
+  --encre-3: #69707a;           /* icônes muettes, « ⋮ » */
+
+  /* Traits */
+  --ligne: #e3e5e8;             /* filets, cadres */
+  --ligne-forte: #c5c9cf;       /* cadre survolé, pointillés */
+  --trait-champ: #828891;       /* champ, case, poignée (3:1) */
+
+  /* La couleur : celle de l'appli, ou d'une formation (plus bas) */
+  --accent: #21507b;            /* lien, onglet actif */
+  --accent-fond: #21507b;       /* bouton principal */
+  --accent-fond-survol: #1a3f61; /* le même, survolé */
+  --accent-doux: #e7ecf1;       /* teinte de l'actif */
+  --sur-accent: #ffffff;        /* texte sur --accent-fond */
+  --sigle: #21507b;             /* carré d'une formation */
+  --sur-sigle: #ffffff;         /* lettres du sigle */
+  --focus: #21507b;             /* anneau du clavier */
+  --etoile: #b47700;            /* favori */
+  --surligneur: rgba(227, 179, 65, 0.36); /* mot cherché, retrouvé */
+
+  /* États */
+  --danger: #b3261e;            /* erreur (texte) */
+  --danger-doux: #fbebea;       /* erreur (fond) */
+  --danger-fond: #b3261e;       /* bouton qui supprime */
+  --danger-fond-survol: #921d17; /* le même, survolé */
+  --sur-danger: #ffffff;        /* texte sur --danger-fond */
+  --succes: #1f6b3a;            /* réussite (texte) */
+  --succes-doux: #e8f3eb;       /* réussite (fond) */
+  --attention: #7a4f00;         /* à surveiller (texte) */
+  --attention-doux: #fbf1dc;    /* à surveiller (fond) */
+
+  /* La page d'une partition */
+  --page-pdf: #ffffff;          /* page rendue, toujours blanche */
+  --page-vignette: #ffffff;     /* page en petit */
+  --page-filtre: none;          /* image d'une vignette */
+  --page-melange: normal;       /* son mélange au fond */
+  --page-filet: rgba(18, 22, 28, 0.13); /* contour d'une page */
+  --page-ombre: 0 0 0 0.75px var(--page-filet), 0 1px 2px rgba(18, 22, 28, 0.06),
+    0 4px 10px -3px rgba(18, 22, 28, 0.1); /* contour et ombre */
+  --page-pile-1: #ffffff;       /* première feuille derrière */
+  --page-pile-2: #ffffff;       /* deuxième feuille derrière */
+  --partie-fond: #ffffff;       /* bouton d'une partie, sur la table */
+  --partie-texte: #14161a;      /* son texte */
+
+  /* Ce qui flotte */
+  --voile: rgba(20, 22, 26, 0.42); /* derrière une fenêtre */
+  --ombre-2: 0 0 0 1px rgba(18, 22, 28, 0.05), 0 8px 28px -6px rgba(18, 22, 28, 0.2); /* menu, fenêtre, feuille */
+  --ombre-barre: 0 0 0 0.75px rgba(18, 22, 28, 0.08), 0 6px 24px -6px rgba(18, 22, 28, 0.22); /* barre du bas */
+
+  /* Texte */
+  --police-texte: "Instrument Sans", "Partitions attente", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
+    sans-serif;                 /* tout le site */
+  --police-chiffres: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace; /* code, chemin, adresse */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2369707a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* flèche d'une liste */
 
   /* Formes et espaces */
-  --rayon: 12px;
-  --rayon-petit: 8px;
-  --cible: 44px;              /* hauteur minimale d'une zone tactile */
-  --largeur-page: 72rem;
-  --largeur-texte: 42rem;
-  --transition: 140ms ease;
+  --rayon: 20px;                /* carte, fenêtre, menu */
+  --rayon-petit: 14px;          /* bouton, champ, segment */
+  --rayon-partie: 9px;          /* bouton d'une partie */
+  --rayon-vignette: 6px;        /* page en petit */
+  --rayon-feuille: 28px;        /* feuille du bas (téléphone) */
+  --cible: 44px;                /* zone tactile minimale */
+  --commande: 2.875rem;         /* hauteur d'un bouton, d'un champ (46 px) */
+  --marge: 2.5rem;              /* bord de l'écran */
+  --largeur-page: 90rem;        /* en-tête et pages */
+  --largeur-texte: 42rem;       /* paragraphe */
+  --transition: 140ms ease;     /* survols */
+
+  /* Sur la table, le blanc suffit ; dans une carte, un trait (plus bas : « Ce qui est déjà blanc »). */
+  --bord-champ: transparent;
+  --bord-bouton: transparent;
+  --creux: var(--surface-2);
+  --choix-releve: var(--surface);
+
+  /* Place prise par ce qui reste à l'écran (plus bas, chapitre 3) : la barre du bas d'un téléphone, l'en-tête collé. */
+  --bas-libre: 0px;
+  --haut-colle: 0px;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (max-width: 68.75em) {
   :root {
-    --papier: #171512;
-    --surface: #211e1a;
-    --surface-2: #2b2722;
-    --ligne: #36312a;
-    --ligne-forte: #4d463c;
-    --encre: #eee8dc;
-    --encre-2: #cdc5b5;
-    --discret: #a69d8d;
-    --accent: #a3bfe6;
-    --accent-fond: #3d6aa6;
-    --accent-fond-survol: #4877b5;
-    --accent-doux: #222e40;
-    --sur-accent: #ffffff;
-    --danger: #ee9a90;
-    --danger-fond: #a8413a;
-    --danger-fond-survol: #b84d45;
-    --danger-doux: #3a211e;
-    --succes: #8fcc9c;
-    --succes-doux: #1f3124;
+    --marge: 1.75rem;
+  }
+}
+
+@media (max-width: 37.5em) {
+  :root {
+    --marge: 1rem;
+  }
+}
+
+/* Ce qui est déjà blanc : un champ ou un bouton blanc y a besoin d'un trait pour se voir. */
+:is(.carte, .lot, .liste, .tableau-defilant, .deroulant-panneau, dialog, .message) {
+  --bord-champ: var(--trait-champ);
+  --bord-bouton: var(--ligne);
+}
+
+/* Un élément qui porte la balise {% couleurs_formation %} (--f-clair, --f-nuit, --f-sigle-nuit) prend, avec tout ce qu'il
+   contient, la couleur de sa formation. Rien d'autre à écrire. */
+[style*="--f-clair"] {
+  --accent: var(--f-clair);
+  --accent-fond: var(--accent);
+  --accent-fond-survol: color-mix(in srgb, var(--accent) 82%, var(--encre));
+  --accent-doux: color-mix(in srgb, var(--accent) var(--part-teinte, 11%), var(--surface));
+  --focus: var(--accent);
+  --sigle: var(--f-clair);
+}
+
+@media screen and (prefers-color-scheme: dark) { /* « screen » : sur le papier, toujours les couleurs du jour */
+  :root {
+    --papier: #111214;
+    --surface: #1c1e21;
+    --surface-2: #282b2f;
+    --survol: rgba(255, 255, 255, 0.08);
+    --fond-archives: #0a0b0c;
+    --encre: #f3f4f5;
+    --encre-2: #a9aeb5;
+    --encre-3: #868d96;
+    --ligne: #2a2d31;
+    --ligne-forte: #454a51;
+    --trait-champ: #6d737b;
+    --accent: #98c2ed;
+    --accent-fond: #98c2ed;
+    --accent-fond-survol: #b3d3f3;
+    --accent-doux: #323c46;
+    --part-teinte: 18%;
+    --creux: var(--papier);
+    --choix-releve: #2f3338;
+    --sur-accent: #0f1113;
+    --sigle: #326798;
+    --focus: #98c2ed;
+    --etoile: #e3b341;
+    --surligneur: rgba(227, 179, 65, 0.32);
+    --danger: #f2a7a0;
+    --danger-doux: #3a2220;
+    --danger-fond: #b3362e;
+    --danger-fond-survol: #c5453c;
+    --succes: #93d1a4;
+    --succes-doux: #1e3125;
     --attention: #e6bd6a;
-    --attention-doux: #362a14;
-    --info: #a3bfe6;
-    --info-doux: #222e40;
-    --focus: #7ea6e0;
+    --attention-doux: #35290f;
+    /* La nuit, la page s'éteint et les notes s'allument : papier --page-vignette, notes #D4D7DB. */
+    --page-vignette: #212326;
+    --page-filtre: invert(1) opacity(0.81);
+    --page-melange: screen;
+    --page-filet: rgba(255, 255, 255, 0.09);
+    --page-ombre: 0 0 0 0.75px var(--page-filet);
+    --page-pile-1: #2b2e32;
+    --page-pile-2: #232528;
+    --partie-fond: #26292d;
+    --partie-texte: #e4e6e9;
     --voile: rgba(0, 0, 0, 0.6);
-    --ombre-1: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --ombre-2: 0 4px 12px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.35);
+    --ombre-2: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -6px rgba(0, 0, 0, 0.6);
+    --ombre-barre: 0 0 0 0.75px rgba(255, 255, 255, 0.08), 0 8px 24px -6px rgba(0, 0, 0, 0.9);
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868d96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  [style*="--f-clair"] {
+    --accent: var(--f-nuit);
+    --sigle: var(--f-sigle-nuit);
   }
 }
 
@@ -119,7 +246,8 @@ body {
   color: var(--encre);
   font-family: var(--police-texte);
   font-size: 1rem;
-  line-height: 1.55;
+  font-weight: 450;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -128,52 +256,64 @@ h2,
 h3,
 h4 {
   margin: 0 0 0.5em;
-  line-height: 1.2;
+  line-height: 1.3;
   color: var(--encre);
-}
-
-h1,
-h2 {
-  font-family: var(--police-titre);
-  font-weight: 600;
-  letter-spacing: -0.005em;
+  overflow-wrap: break-word;
 }
 
 h1 {
-  font-size: clamp(1.65rem, 1.3rem + 1.4vw, 2.15rem);
+  margin-bottom: 0.15em;
+  font-size: 2rem;
+  font-weight: 660;
+  line-height: 1.1875;
+  letter-spacing: -0.028em;
+  word-spacing: 0.05em; /* des lettres serrées serrent aussi les mots : on rend leur place aux espaces */
 }
 
 h2 {
-  font-size: 1.4rem;
+  font-size: 1.0625rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
 }
 
 h3 {
-  font-size: 1.05rem;
-  font-weight: 650;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.006em;
 }
 
 h4 {
-  font-size: 0.95rem;
-  font-weight: 650;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 p {
   margin: 0 0 1em;
 }
 
+b,
+strong {
+  font-weight: 620;
+}
+
 a {
   color: var(--accent);
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.2em;
 }
 
 a:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
 }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Un lien nu s'entoure d'un cadre doux ; un champ, un bouton ou une carte garde ses propres coins. */
+:where(:focus-visible) {
   border-radius: 4px;
 }
 
@@ -189,29 +329,29 @@ hr {
 }
 
 code,
-kbd,
-.chiffres-fixes {
+kbd {
   font-family: var(--police-chiffres);
-  font-size: 0.9em;
+  font-size: 0.875em;
 }
 
 code {
-  background: var(--surface-2);
-  border-radius: 4px;
+  background: var(--survol);
+  border-radius: 5px;
   padding: 0.1em 0.35em;
+  overflow-wrap: anywhere; /* une adresse ne fait pas déborder un téléphone */
 }
 
 kbd {
-  border: 1px solid var(--ligne-forte);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  padding: 0.05em 0.4em;
-  background: var(--surface);
+  border-radius: 5px;
+  padding: 0.15em 0.45em;
+  background: var(--survol);
+  color: var(--encre-2);
+  font-family: inherit;
+  font-weight: 550;
 }
 
 ::selection {
-  background: var(--accent-doux);
-  color: var(--encre);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 /* Icônes du sprite (web/icones.html), dessinées au trait. */
@@ -221,7 +361,7 @@ kbd {
   height: 1.25rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.65;
   stroke-linecap: round;
   stroke-linejoin: round;
   vertical-align: -0.25em;
@@ -245,48 +385,64 @@ kbd {
 /* 3. En-tête et pied de page ---------------------------------------------------------------- */
 
 .entete-site {
-  background: var(--surface);
-  border-bottom: 1px solid var(--ligne);
+  position: sticky; /* il prend la table comme fond : ce qui défile passe dessous sans le brouiller */
+  top: 0;
+  z-index: 20; /* ses menus passent devant une bande collée en haut de page (.bande-page) */
+  background: var(--papier);
+}
+
+/* Il ne reste pas à l'écran quand la page a sa propre bande collée (bibliothèque, formation), ni quand la place manque. */
+body:has(.bande-page) .entete-site {
   position: relative;
-  z-index: 10;
+}
+
+@media (max-height: 30em) {
+  .entete-site {
+    position: relative;
+  }
+}
+
+@media (min-width: 43.75em) and (min-height: 30.0625em) {
+  :root:has(.entete-site):not(:has(.bande-page)) {
+    --haut-colle: 4rem;
+  }
+}
+
+/* Une ancre, un champ atteint par Tab : jamais sous l'en-tête ni sous la barre du bas. */
+:root {
+  scroll-padding: calc(var(--haut-colle) + 0.75rem) 0 var(--bas-libre);
 }
 
 .entete-site .conteneur {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 1.25rem;
   min-height: 4rem;
 }
 
 .marque {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.2rem;
   min-height: var(--cible);
   color: var(--encre);
   text-decoration: none;
-  font-family: var(--police-titre);
-  font-size: 1.4rem;
-  font-weight: 600;
-  letter-spacing: 0.005em;
+  font-size: 1.125rem;
+  font-weight: 660;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
-.marque:hover {
-  text-decoration: none;
-}
-
 .marque .icone {
-  width: 2.1rem;
-  height: 2.1rem;
-  margin-right: -0.2rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-left: -0.55rem; /* la clé est étroite dans son carré : elle s'aligne sur le bord des pages */
   color: var(--accent);
 }
 
 .navigation {
   display: flex;
-  align-items: center;
-  gap: 0.15rem;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -297,57 +453,61 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-height: var(--cible);
-  padding: 0 0.7rem;
-  border-radius: var(--rayon-petit);
+  height: 2.5rem;
+  padding: 0 0.875rem;
+  border-radius: 12px;
   color: var(--encre-2);
-  font-weight: 550;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  font-weight: 520;
   text-decoration: none;
   white-space: nowrap;
   transition: background var(--transition), color var(--transition);
 }
 
+/* 40 px à l'œil, 44 au doigt. */
+.navigation a::after {
+  content: "";
+  position: absolute;
+  inset: -2px -1px;
+}
+
 .navigation a:hover {
-  background: var(--surface-2);
   color: var(--encre);
 }
 
-.navigation a[aria-current="page"] {
+/* La page en cours : une pastille, et un mot plus gras, pour qui ne voit pas la couleur. */
+.navigation a[aria-current] {
+  background: var(--surface);
   color: var(--accent);
-}
-
-.navigation a[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  left: 0.7rem;
-  right: 0.7rem;
-  bottom: -0.65rem;
-  height: 3px;
-  border-radius: 3px 3px 0 0;
-  background: var(--accent);
+  font-weight: 650;
+  letter-spacing: -0.014em; /* plus gras mais pas plus large : les onglets voisins ne bougent pas d'une page à l'autre */
 }
 
 .pastille {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.35rem;
-  height: 1.35rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
   padding: 0 0.35rem;
   border-radius: 999px;
-  background: var(--accent-fond);
-  color: var(--sur-accent);
+  background: var(--accent-doux);
+  color: var(--accent);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
 .outils-entete {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.375rem;
   margin-left: auto;
+}
+
+.outils-entete > .bouton-icone {
+  color: var(--encre);
 }
 
 /* Menus déroulants faits avec <details> (marchent sans JavaScript). */
@@ -368,10 +528,9 @@ kbd {
   position: absolute;
   right: 0;
   top: calc(100% + 0.4rem);
-  min-width: 17rem;
-  padding: 0.4rem;
+  min-width: 15rem;
+  padding: 6px;
   background: var(--surface);
-  border: 1px solid var(--ligne);
   border-radius: var(--rayon);
   box-shadow: var(--ombre-2);
   z-index: 20;
@@ -381,120 +540,126 @@ kbd {
 .deroulant-panneau button {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.7rem;
   width: 100%;
   min-height: var(--cible);
-  padding: 0 0.75rem;
+  padding: 0 0.7rem;
   border: 0;
   border-radius: var(--rayon-petit);
   background: none;
   color: var(--encre);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
 
+.deroulant-panneau :is(a, button) > .icone {
+  color: var(--encre-3);
+}
+
 .deroulant-panneau a:hover,
 .deroulant-panneau button:hover {
-  background: var(--surface-2);
+  background: var(--survol);
 }
 
 .deroulant-panneau .separateur {
   height: 1px;
-  margin: 0.35rem 0.25rem;
+  margin: 0.4rem 0.7rem;
   background: var(--ligne);
 }
 
 .deroulant-panneau .legende {
-  padding: 0.5rem 0.75rem 0.35rem;
-  color: var(--discret);
-  font-size: 0.85rem;
+  padding: 0.6rem 0.7rem 0.4rem;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  font-weight: 560;
 }
 
 .compte-resume {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: var(--cible);
-  padding: 0 0.5rem 0 0.3rem;
-  border-radius: 999px;
-  color: var(--encre-2);
-  font-weight: 550;
-  font-size: 0.95rem;
+  display: grid;
+  place-items: center;
+  width: var(--cible);
+  height: var(--cible);
+  margin-right: -2px; /* dernier de l'en-tête : le dessin, et non sa cible de 44 px, s'aligne sur le bord des pages */
+  border-radius: 50%;
 }
 
-.compte-resume:hover {
-  background: var(--surface-2);
+.compte-resume .avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  background: var(--surface);
 }
 
+.compte-resume:hover .avatar {
+  box-shadow: 0 0 0 1px var(--ligne-forte);
+}
+
+/* La première lettre du nom. Neutre dans l'en-tête ; avec {% couleurs_formation %}, la couleur du compte, calmée. */
 .avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: 50%;
-  background: var(--couleur, var(--accent-fond));
-  color: #ffffff;
-  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--encre);
+  font-weight: 640;
   font-size: 0.9rem;
   flex: none;
 }
 
-/* Menu principal sur petit écran : un bouton « Menu » qui déplie la navigation. */
-.menu-mobile {
-  display: none;
+.avatar[style*="--f-clair"] {
+  background: var(--sigle);
+  color: var(--sur-sigle);
 }
 
-.menu-mobile .deroulant-panneau {
-  left: auto;
-  right: 0;
-  width: min(20rem, calc(100vw - 1.5rem));
-}
-
-.menu-mobile .navigation {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.menu-mobile .navigation a[aria-current="page"] {
-  background: var(--accent-doux);
-}
-
-.menu-mobile .navigation a[aria-current="page"]::after {
-  display: none;
-}
-
-.navigation-principale .navigation a {
-  gap: 0.35rem;
-  padding: 0 0.5rem;
-}
-
-.navigation-principale .navigation a[aria-current="page"]::after {
-  left: 0.5rem;
-  right: 0.5rem;
-}
-
-/* « Mode jeu » / « Administration » : le bouton prend la place du prénom, déjà dans la pastille et le menu du
-   compte ; plus étroit (iPad couché), « Jeu » ou « Admin », jamais l'icône seule : un doigt n'a pas d'info-bulle ;
-   sur un téléphone, le bouton entier est dans le menu. */
-.bascule-mode ~ .menu-compte .compte-resume .nom {
-  display: none;
+/* « Mode jeu » / « Administration ». Sur un iPad debout, « Jeu » ou « Admin », jamais l'icône seule : un doigt n'a pas
+   d'info-bulle. Sur un téléphone, il est dans « Plus ». */
+.bascule-mode .bouton.petit {
+  min-height: var(--cible);
+  border-radius: var(--rayon-petit);
+  padding: 0 0.95rem 0 0.8rem;
 }
 
 .bascule-mode .court {
   display: none;
 }
 
-@media (pointer: coarse) {
-  .bascule-mode .bouton.petit {
-    min-height: var(--cible);
+/* Moins de place : des onglets plus serrés. Garder une marge d'au moins 24 px entre eux et les boutons. Seuils en em
+   (64em = 1024 px) : ils suivent la taille de texte choisie dans le navigateur, comme le contenu. */
+@media (max-width: 75em) {
+  .entete-site .conteneur {
+    gap: 0.75rem;
+  }
+
+  .navigation a {
+    padding: 0 0.7rem;
   }
 }
 
-@media (min-width: 1024px) and (max-width: 1370px) {
+/* iPad debout : les rubriques les plus utiles, puis « Plus » (web:plus) pour le reste. En mode jeu, elles tiennent
+   toutes : « Accueil » est le nom du site, « Mon compte » le menu du compte, juste à côté. */
+.navigation .nav-plus {
+  display: none;
+}
+
+@media (max-width: 63.9375em) {
+  .navigation .nav-large {
+    display: none;
+  }
+
+  .navigation .nav-plus {
+    display: block;
+  }
+
+  .navigation a {
+    padding: 0 0.6rem;
+  }
+
   .bascule-mode .court {
     display: inline;
   }
@@ -509,86 +674,133 @@ kbd {
   }
 }
 
-.menu-mobile .bascule-mode {
+@media (max-width: 51.1875em) {
+  .outils-entete > .bascule-mode {
+    display: none; /* il est aussi dans « Plus » et dans « Mon compte » */
+  }
+}
+
+/* Téléphone : pas d'en-tête, le titre de la page commence en haut. Une barre flotte au bas de l'écran, sous le pouce,
+   comme dans l'appli ; la page défile dessous. */
+.barre-bas {
   display: none;
 }
 
-@media (max-width: 560px) {
-  .outils-entete > .bascule-mode {
+@media (max-width: 43.6875em) {
+  .entete-site:not(.entete-simple) {
     display: none;
   }
 
-  .menu-mobile .bascule-mode {
-    display: block;
-    margin-top: 0.4rem;
-    padding-top: 0.4rem;
-    border-top: 1px solid var(--ligne);
+  :root:has(.barre-bas) {
+    --bas-libre: calc(max(12px, env(safe-area-inset-bottom)) + 66px + 12px);
   }
 
-  .menu-mobile .bascule-mode .bouton {
-    justify-content: flex-start;
+  body {
+    padding-bottom: var(--bas-libre); /* tout s'atteint au-dessus de la barre */
+  }
+
+  .barre-bas {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+    z-index: 20;
+    display: flex;
+    height: 66px;
+    padding: 6px;
+    border-radius: 24px;
+    background: var(--surface);
+    box-shadow: var(--ombre-barre);
+  }
+
+  .barre-bas a {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: max-content; /* « Formations » déborde un peu sur ses voisins plutôt que d'être coupé */
+    border-radius: 18px;
+    color: var(--encre-2);
+    font-size: min(0.72rem, 3.5vw); /* petit écran, grand texte : les cinq mots tiennent encore */
+    font-weight: 520;
+    line-height: 1.25;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .barre-bas .icone {
+    width: 23px;
+    height: 23px;
+  }
+
+  .barre-bas a[aria-current] {
+    background: var(--accent-doux);
+    color: var(--accent);
+    font-weight: 640;
+  }
+
+  .barre-bas a:focus-visible {
+    outline-offset: -2px;
+    border-radius: 18px;
+  }
+
+  /* Un import attend : un point sur « Plus », le nombre est dans la page. */
+  .barre-bas .a-voir {
+    position: absolute;
+    top: 7px;
+    left: calc(50% + 12px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-fond);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+
+  /* Vérifier un import a sa propre barre d'actions, en bas : une seule à la fois. Le fil d'Ariane ramène à la liste. */
+  :root:has(.barre-validation) {
+    --bas-libre: 0px;
+  }
+
+  body:has(.barre-validation) .barre-bas {
+    display: none;
+  }
+
+  /* « … archivé pour vous. [Annuler] » (pages.css) : juste au-dessus de la barre. */
+  :root .bandeau-annuler {
+    bottom: var(--bas-libre);
+    padding-bottom: 0;
   }
 }
 
-/* iPad en paysage, petit portable (1024 à 1440 px) : tout le menu reste visible, en plus serré. La largeur des
-   lettres change d'un appareil à l'autre (police du système) : garder une marge d'au moins 40 px. */
-@media (max-width: 1440px) {
-  .entete-site .conteneur {
-    gap: 0.6rem;
-  }
-
-  .navigation-principale .navigation a {
-    padding: 0 0.4rem;
-  }
-
-  .navigation-principale .navigation a[aria-current="page"]::after {
-    left: 0.4rem;
-    right: 0.4rem;
-  }
+/* La barre de validation d'un import (importation.css) : au-dessus de la zone de gestes d'un iPhone. */
+.barre-validation {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* iPad couché (1024 px) : encore un cran plus serré. */
-@media (max-width: 1100px) {
-  .entete-site .conteneur {
+/* Téléphone couché : une barre basse, l'icône à côté du mot. */
+@media (min-width: 35em) and (max-width: 43.6875em) and (max-height: 30em) { /* couché ; pas un téléphone debout au texte agrandi */
+  :root:has(.barre-bas) {
+    --bas-libre: calc(max(8px, env(safe-area-inset-bottom)) + 52px + 8px);
+  }
+
+  .barre-bas {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    height: 52px;
+    padding: 4px;
+    border-radius: 20px;
+  }
+
+  .barre-bas a {
+    flex-direction: row;
     gap: 0.4rem;
+    border-radius: 16px;
   }
 
-  .marque {
-    font-size: 1.25rem;
-  }
-
-  .navigation-principale .navigation a {
-    padding: 0 0.3rem;
-  }
-
-  .navigation-principale .navigation a[aria-current="page"]::after {
-    left: 0.3rem;
-    right: 0.3rem;
-  }
-}
-
-@media (max-width: 1180px) {
-  .compte-resume .nom {
-    display: none;
-  }
-}
-
-@media (max-width: 1240px) {
-  .navigation-principale .navigation .icone {
-    display: none;
-  }
-}
-
-@media (max-width: 1023px) {
-  .entete-site .navigation-principale {
-    display: none;
-  }
-
-  .menu-mobile {
-    display: block;
-  }
-
-  .compte-resume .nom {
+  /* Un navigateur qui raccourcit la page quand le clavier s'ouvre : la barre remonterait sur le champ. */
+  :root:has(:is(input:not([type="checkbox"], [type="radio"]), textarea):focus) .barre-bas {
     display: none;
   }
 }
@@ -599,9 +811,9 @@ kbd {
 
 .pied-site {
   margin-top: auto;
-  padding: 2rem 0 2.5rem;
-  color: var(--discret);
-  font-size: 0.85rem;
+  padding: 1.5rem 0 2rem;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
 }
 
 .pied-site .conteneur {
@@ -612,17 +824,32 @@ kbd {
   justify-content: space-between;
 }
 
-/* Ornement : une portée de cinq lignes. */
-.portee {
-  height: 17px;
-  background: repeating-linear-gradient(
-    to bottom,
-    var(--ligne-forte) 0,
-    var(--ligne-forte) 1px,
-    transparent 1px,
-    transparent 4px
-  );
-  opacity: 0.7;
+.pied-site a {
+  display: none; /* l'en-tête a son « ? » */
+  color: inherit;
+}
+
+@media (max-width: 43.6875em) {
+  .pied-site {
+    padding: 0 0 0.5rem;
+  }
+
+  .pied-site .conteneur {
+    justify-content: center;
+  }
+
+  .pied-site a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: var(--cible);
+    padding: 0 1rem;
+    text-decoration: none;
+  }
+
+  .pied-site span {
+    display: none; /* la version est dans « Plus » */
+  }
 }
 
 /* 4. Mise en page --------------------------------------------------------------------------- */
@@ -631,39 +858,55 @@ kbd {
   width: 100%;
   max-width: var(--largeur-page);
   margin: 0 auto;
-  padding: 0 1.5rem;
+  padding: 0 max(var(--marge), env(safe-area-inset-right)) 0 max(var(--marge), env(safe-area-inset-left));
 }
 
 .contenu {
-  padding-top: 2rem;
+  padding-top: 1.25rem;
   padding-bottom: 2rem;
 }
 
-.contenu.etroit {
-  max-width: 34rem;
+/* Page étroite : son titre reste à la même place que sur les autres pages, seul son contenu est moins large. */
+.contenu.etroit > * {
+  max-width: 32rem;
 }
 
-.contenu.moyen {
-  max-width: 48rem;
+@media (min-width: 56em) { /* sur un iPad debout, il ne manquerait que quelques points : toute la largeur, comme les autres pages */
+  .contenu.moyen > * {
+    max-width: 46rem;
+  }
 }
 
 .entete-page {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem 1.5rem;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.25rem;
 }
 
 .entete-page h1 {
-  margin-bottom: 0.2rem;
+  margin-bottom: 0;
 }
 
 .entete-page .sous-titre {
-  margin: 0;
-  color: var(--discret);
+  margin: 0.1rem 0 0;
+  color: var(--encre-2);
+  font-size: 0.9375rem;
   max-width: var(--largeur-texte);
+}
+
+/* Un nom de formation ne se coupe pas en fin de ligne ; 44 px au doigt. */
+.sous-titre a {
+  position: relative;
+  display: inline-block;
+}
+
+.sous-titre a::after {
+  content: "";
+  position: absolute;
+  inset: -0.65rem -0.4rem -0.8rem;
 }
 
 .actions {
@@ -674,16 +917,16 @@ kbd {
 }
 
 .section {
-  margin-bottom: 2.5rem;
+  margin-bottom: 1.5rem;
 }
 
 .section > h2 {
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 .grille {
   display: grid;
-  gap: 1.25rem;
+  gap: 0.75rem;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
 }
 
@@ -694,7 +937,7 @@ kbd {
 .pile {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .rangee {
@@ -704,23 +947,11 @@ kbd {
   gap: 0.75rem;
 }
 
-.espace-entre {
-  justify-content: space-between;
-}
-
 .texte {
   max-width: var(--largeur-texte);
 }
 
-@media (max-width: 600px) {
-  .conteneur {
-    padding: 0 1rem;
-  }
-
-  .contenu {
-    padding-top: 1.25rem;
-  }
-
+@media (max-width: 37.5em) {
   .entete-page {
     align-items: stretch;
     flex-direction: column;
@@ -729,45 +960,50 @@ kbd {
   .entete-page .actions .bouton {
     flex: 1 1 auto;
   }
-
-  .carte {
-    padding: 1.1rem 1.1rem;
-  }
-
-  .tableau th,
-  .tableau td {
-    padding: 0.6rem 0.7rem;
-  }
 }
 
-/* 5. Boutons -------------------------------------------------------------------------------- */
+.page-plus h1 {
+  margin-bottom: 0.75rem;
+}
 
+.version {
+  margin: 1.25rem 0 0;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+/* 5. Boutons et segments -------------------------------------------------------------------- */
+
+/* Un seul bouton plein par écran : l'action attendue. Les autres sont « secondaire » (blanc) ou « discret ».
+   Un mot, deux au plus ; la phrase entière pour les lecteurs d'écran (.visuellement-cache). */
 .bouton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: var(--cible);
-  padding: 0 1.15rem;
-  border: 1px solid var(--accent-fond);
+  min-height: var(--commande);
+  padding: 0 1rem;
+  border: 1px solid transparent;
   border-radius: var(--rayon-petit);
   background: var(--accent-fond);
   color: var(--sur-accent);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
+  transition: background var(--transition), border-color var(--transition);
 }
 
 /* Téléphone : un long libellé (« Mettre cette partie à la corbeille ») passe à la ligne plutôt que
    d'élargir la page. */
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .bouton {
     max-width: 100%;
+    padding-block: 0.4rem;
     white-space: normal;
     text-align: center;
   }
@@ -775,52 +1011,60 @@ kbd {
 
 .bouton:hover {
   background: var(--accent-fond-survol);
-  border-color: var(--accent-fond-survol);
-  text-decoration: none;
-}
-
-.bouton:active {
-  transform: translateY(1px);
 }
 
 .bouton.secondaire {
+  border-color: var(--bord-bouton);
   background: var(--surface);
-  border-color: var(--ligne-forte);
   color: var(--encre);
+  font-weight: 560;
 }
 
 .bouton.secondaire:hover {
-  background: var(--surface-2);
+  border-color: var(--ligne-forte);
 }
 
 .bouton.danger {
   background: var(--danger-fond);
-  border-color: var(--danger-fond);
-  color: #ffffff;
+  color: var(--sur-danger);
 }
 
 .bouton.danger:hover {
   background: var(--danger-fond-survol);
-  border-color: var(--danger-fond-survol);
 }
 
 .bouton.discret {
   background: transparent;
-  border-color: transparent;
   color: var(--accent);
+  font-weight: 560;
 }
 
 .bouton.discret:hover {
-  background: var(--accent-doux);
+  background: var(--survol);
 }
 
 .bouton.large {
   width: 100%;
 }
 
+/* Dans une ligne de liste ou de tableau : 36 px à l'œil, 44 au doigt. */
+.bouton.petit {
+  position: relative;
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border-radius: 11px;
+  font-size: 0.875rem;
+}
+
+.bouton.petit::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
 .bouton[disabled],
 .bouton[aria-disabled="true"] {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
 }
@@ -833,7 +1077,7 @@ kbd {
   height: var(--cible);
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 50%;
+  border-radius: var(--rayon-petit);
   background: transparent;
   color: var(--encre-2);
   cursor: pointer;
@@ -842,13 +1086,20 @@ kbd {
 }
 
 .bouton-icone:hover {
-  background: var(--surface-2);
+  background: var(--survol);
   color: var(--encre);
 }
 
 .bouton-icone.cadre {
-  border-color: var(--ligne-forte);
+  width: var(--commande);
+  height: var(--commande);
+  border-color: var(--bord-bouton);
   background: var(--surface);
+  color: var(--encre);
+}
+
+.bouton-icone.cadre:hover {
+  border-color: var(--ligne-forte);
 }
 
 /* Un bouton qui ressemble à un lien (ex. déconnexion dans un formulaire). */
@@ -860,20 +1111,104 @@ kbd {
   color: var(--accent);
   font: inherit;
   text-decoration: underline;
-  text-underline-offset: 0.18em;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.2em;
   cursor: pointer;
+}
+
+.bouton-lien:hover {
+  text-decoration-color: currentColor;
 }
 
 form.en-ligne {
   display: inline;
 }
 
-/* 6. Formulaires ---------------------------------------------------------------------------- */
+/* Un choix entre deux ou trois mots courts : liens ou boutons côte à côte, celui qui est choisi porte aria-current ou
+   aria-pressed="true" ; dans un formulaire, <label><input type="radio">Mot</label>. Trois choix ou plus : un menu
+   (<select>). Chaque choix se touche sur toute la hauteur. */
+.segment {
+  --choix-fond: var(--accent-doux);
+  --choix-texte: var(--accent);
+  display: inline-flex;
+  gap: 2px;
+  height: var(--commande);
+  padding: 3px;
+  border-radius: var(--rayon-petit);
+  background: var(--surface);
+}
+
+/* Dans une carte : creusé, le choix en relief. */
+:is(.carte, .lot, .liste, dialog) .segment {
+  --choix-fond: var(--choix-releve);
+  --choix-texte: var(--encre);
+  background: var(--creux);
+}
+
+.segment > :is(a, button, label) {
+  position: relative;
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 2.625rem;
+  padding: 0 min(0.8rem, 2.6vw); /* petit téléphone, grand texte : trois choix tiennent encore */
+  border: 0;
+  border-radius: calc(var(--rayon-petit) - 3px);
+  background: none;
+  color: var(--encre-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 540;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.segment > :is(a, button, label)::after {
+  content: "";
+  position: absolute;
+  inset: -3px -1px;
+}
+
+.segment > :is(a, button, label):hover {
+  color: var(--encre);
+}
+
+.segment > :is([aria-current], [aria-pressed="true"], label:has(:checked)) {
+  background: var(--choix-fond);
+  color: var(--choix-texte);
+  font-weight: 640;
+}
+
+:is(.carte, .lot, .liste, dialog) .segment > :is([aria-current], [aria-pressed="true"], label:has(:checked)) {
+  box-shadow: 0 0 0 0.75px var(--ligne-forte);
+}
+
+/* Le bouton radio reste là, invisible : clavier et lecteurs d'écran s'en servent. */
+.segment input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment > label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* 6. Formulaires, menu, interrupteur -------------------------------------------------------- */
 
 .formulaire {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.1rem;
 }
 
 .champ {
@@ -884,24 +1219,24 @@ form.en-ligne {
 
 .champ > label,
 .etiquette {
-  font-weight: 600;
-  font-size: 0.95rem;
+  font-weight: 560;
+  font-size: 0.9375rem;
   color: var(--encre);
 }
 
 .champ .facultatif {
-  color: var(--discret);
-  font-weight: 400;
-  font-size: 0.85rem;
+  color: var(--encre-2);
+  font-weight: 450;
+  font-size: 0.875rem;
 }
 
 input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"], [type="hidden"]),
 select,
 textarea {
   width: 100%;
-  min-height: var(--cible);
-  padding: 0.55rem 0.8rem;
-  border: 1px solid var(--ligne-forte);
+  min-height: var(--commande);
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--bord-champ);
   border-radius: var(--rayon-petit);
   background: var(--surface);
   color: var(--encre);
@@ -918,10 +1253,11 @@ textarea {
 select {
   appearance: none;
   padding-right: 2.4rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23857c6c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: var(--chevron);
   background-repeat: no-repeat;
   background-position: right 0.7rem center;
   background-size: 1.1rem;
+  text-overflow: ellipsis;
 }
 
 input:focus,
@@ -929,32 +1265,106 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-doux);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--discret);
-  opacity: 0.85;
+  color: var(--encre-2);
+  opacity: 1;
 }
 
 input[type="color"] {
   width: 4.5rem;
-  height: var(--cible);
+  height: var(--commande);
   padding: 0.25rem;
-  border: 1px solid var(--ligne-forte);
+  border: 1px solid var(--trait-champ);
   border-radius: var(--rayon-petit);
   background: var(--surface);
   cursor: pointer;
 }
 
+/* Menu : trois choix ou plus. Le vrai menu du téléphone ou de l'ordinateur, avec son icône et sa valeur en gras. */
+.menu {
+  position: relative;
+  display: block;
+}
+
+.menu > .icone {
+  position: absolute;
+  top: 50%;
+  left: 0.9rem;
+  transform: translateY(-50%);
+  color: var(--encre-2);
+  pointer-events: none;
+}
+
+.menu > select {
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.menu > .icone + select {
+  padding-left: 2.75rem;
+}
+
 input[type="checkbox"],
 input[type="radio"] {
-  width: 1.3rem;
-  height: 1.3rem;
+  width: 1.25rem;
+  height: 1.25rem;
   margin: 0;
   accent-color: var(--accent-fond);
   flex: none;
+}
+
+/* Oui ou non, tout de suite : <input type="checkbox" role="switch" class="interrupteur">. Le bouton passe à droite et
+   se remplit : l'état ne tient pas qu'à la couleur. */
+input[type="checkbox"].interrupteur {
+  position: relative;
+  appearance: none;
+  width: 52px;
+  height: 32px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--trait-champ);
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.interrupteur::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform var(--transition);
+}
+
+input[type="checkbox"].interrupteur:checked {
+  background: var(--accent-fond);
+}
+
+.interrupteur:checked::before {
+  background: var(--sur-accent);
+  transform: translateX(20px);
+}
+
+.interrupteur:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  input[type="checkbox"].interrupteur {
+    appearance: auto;
+  }
+
+  .interrupteur::before {
+    display: none;
+  }
 }
 
 .case {
@@ -979,14 +1389,15 @@ fieldset {
 legend {
   padding: 0;
   margin-bottom: 0.35rem;
-  font-weight: 600;
-  font-size: 0.95rem;
+  font-weight: 560;
+  font-size: 0.9375rem;
 }
 
 .aide-champ {
   margin: 0;
-  color: var(--discret);
+  color: var(--encre-2);
   font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .erreurs-champ {
@@ -994,7 +1405,7 @@ legend {
   padding: 0;
   list-style: none;
   color: var(--danger);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 550;
 }
 
@@ -1004,13 +1415,17 @@ legend {
   border-color: var(--danger);
 }
 
+.champ.en-erreur :is(input, select, textarea):focus {
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
 .cases-choix.en-erreur legend {
   color: var(--danger);
 }
 
 .erreurs-formulaire {
   margin: 0;
-  padding: 0.85rem 1rem;
+  padding: 0.8rem 1rem;
   list-style: none;
   border-radius: var(--rayon-petit);
   background: var(--danger-doux);
@@ -1021,7 +1436,7 @@ legend {
 .actions-formulaire {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.6rem;
   align-items: center;
   margin-top: 0.4rem;
 }
@@ -1038,25 +1453,23 @@ legend {
 
 .recherche .icone {
   position: absolute;
-  left: 0.8rem;
+  left: 0.9rem;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--discret);
+  color: var(--encre-2);
   pointer-events: none;
 }
 
 .recherche input {
-  padding-left: 2.6rem;
+  padding-left: 2.75rem;
 }
 
-/* 7. Cartes, listes, tableaux --------------------------------------------------------------- */
+/* 7. Cartes, rangées, listes, tableaux ------------------------------------------------------ */
 
 .carte {
   background: var(--surface);
-  border: 1px solid var(--ligne);
   border-radius: var(--rayon);
-  box-shadow: var(--ombre-1);
-  padding: 1.35rem 1.5rem;
+  padding: 1.15rem 1.25rem 1.25rem;
 }
 
 .carte > :last-child {
@@ -1068,34 +1481,171 @@ legend {
   margin-top: 0;
 }
 
-.carte h2 {
-  font-size: 1.25rem;
+/* Ce qu'il faut regarder ou répondre d'abord. */
+.carte.accent {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
-.carte.accent {
-  border-left: 4px solid var(--accent);
+/* Des rangées dans une carte (<ul class="lot"> ou <div class="lot">), sous un titre de groupe. */
+.titre-lot {
+  margin: 1.375rem 1.25rem 0.5rem;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  font-weight: 560;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+.titre-lot:first-child {
+  margin-top: 0;
+}
+
+.lot {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--rayon);
+  background: var(--surface);
+  list-style: none;
+}
+
+.lot + .lot,
+.lot + .carte,
+.carte + .lot {
+  margin-top: 0.75rem;
+}
+
+/* Une rangée : icône, titre court, au plus une valeur, et ce qu'on peut en faire. Elle se touche partout : <a>, <button>,
+   ou <label> autour d'un interrupteur. */
+.entree {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 3.75rem;
+  margin: 0;
+  padding: 0.6rem 1rem 0.6rem 1.125rem;
+  border: 0;
+  background: none;
+  color: var(--encre);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.entree:has(.valeur) {
+  min-height: 4.25rem;
+}
+
+:is(a, button, label).entree {
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+:is(a, button, label).entree:hover {
+  background: var(--survol);
+}
+
+.entree:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--rayon);
+}
+
+/* Le trait commence sous le texte, jamais sous l'icône. */
+:is(li, form, .entree, .reglage) + .entree::before,
+:is(li, form) + :is(li, form) .entree::before,
+.entree + :is(li, form) .entree::before,
+:is(li, form, .entree, .reglage) + .reglage::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 1.125rem;
+  border-top: 1px solid var(--ligne);
+}
+
+.entree:has(> .icone:first-child, > .sigle:first-child)::before {
+  left: calc(1.125rem + 24px + 1rem);
+}
+
+.entree:has(> .sigle:first-child)::before {
+  left: calc(1.125rem + 2.5rem + 1rem);
+}
+
+.entree > .icone:first-child {
+  width: 24px;
+  height: 24px;
+}
+
+.entree > .icone:last-child {
+  color: var(--encre-3);
+}
+
+.entree .texte {
+  flex: 1;
+  min-width: 0;
+  max-width: none; /* sinon « .texte » (paragraphes) la coupe à mi-chemin d'une carte large */
+}
+
+.entree .titre,
+.reglage .titre {
+  display: block;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.entree .valeur {
+  display: block;
+  overflow: hidden;
+  color: var(--encre-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entree.danger,
+.entree.danger > .icone {
+  color: var(--danger);
+}
+
+/* Un réglage : son titre, puis son menu ou ses segments. Une ligne d'aide (.aide-champ) seulement si l'on se
+   tromperait sans elle. */
+.reglage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.95rem 1rem 1rem 1.125rem;
+}
+
+.reglage > .segment {
+  display: flex;
 }
 
 .carte.lien {
   display: block;
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition);
+  transition: box-shadow var(--transition);
 }
 
 .carte.lien:hover {
-  border-color: var(--ligne-forte);
-  box-shadow: var(--ombre-2);
-  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--ligne-forte);
 }
 
 .carte-entete {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 0.4rem 1rem;
-  margin-bottom: 0.75rem;
+  gap: 0.2rem 1rem;
+  margin-bottom: 0.6rem;
 }
 
 .carte-entete > a,
@@ -1103,46 +1653,64 @@ legend {
   white-space: nowrap;
 }
 
+.carte-entete > a {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.carte-entete > a:hover {
+  text-decoration: underline;
+}
+
 .carte-entete h2,
 .carte-entete h3 {
   margin: 0;
 }
 
+/* Quelques nombres côte à côte, dans une seule carte. */
 .chiffres {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--rayon);
+  background: var(--ligne);
 }
 
 .chiffre {
   display: flex;
+  flex: 1 1 8.5rem;
   flex-direction: column;
-  gap: 0.15rem;
-  padding: 1.1rem 1.25rem;
+  padding: 0.85rem 1.25rem 0.9rem;
   background: var(--surface);
-  border: 1px solid var(--ligne);
-  border-radius: var(--rayon);
   color: inherit;
   text-decoration: none;
+  transition: background var(--transition);
 }
 
-a.chiffre:hover {
-  border-color: var(--ligne-forte);
-  box-shadow: var(--ombre-1);
+a.chiffre:hover .libelle {
+  color: var(--encre);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+a.chiffre:focus-visible {
+  outline-offset: -3px;
 }
 
 .chiffre .valeur {
-  font-family: var(--police-titre);
-  font-size: 2.1rem;
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: 1.625rem;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   color: var(--encre);
-  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .chiffre .libelle {
-  color: var(--discret);
-  font-size: 0.9rem;
+  color: var(--encre-2);
+  font-size: 0.875rem;
+  line-height: 1.35;
 }
 
 .liste {
@@ -1150,23 +1718,27 @@ a.chiffre:hover {
   padding: 0;
   list-style: none;
   background: var(--surface);
-  border: 1px solid var(--ligne);
   border-radius: var(--rayon);
   overflow: hidden;
 }
 
+/* Une rangée à plusieurs gestes (boutons, poignée, cases) ; celle qui se touche partout est une .entree. */
 .liste > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.9rem;
-  min-height: 3.5rem;
-  padding: 0.75rem 1.1rem;
+  gap: 0.6rem 1rem;
+  min-height: 3.75rem;
+  padding: 0.6rem 1rem 0.6rem 1.125rem;
   border-top: 1px solid var(--ligne);
 }
 
 .liste > li:first-child {
   border-top: 0;
+}
+
+:where(.liste > li) > .icone { /* :where : une icône qui a sa couleur la garde */
+  color: var(--encre-3);
 }
 
 .liste .principal {
@@ -1176,43 +1748,54 @@ a.chiffre:hover {
 
 .liste .titre {
   display: block;
+  font-size: 1.0625rem;
   font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.3;
   color: var(--encre);
   overflow-wrap: anywhere;
 }
 
 .liste .titre .badge {
   margin-left: 0.4rem;
-  vertical-align: 0.1em;
+  vertical-align: 0.05em;
 }
 
-.liste a.titre {
+.liste a.titre,
+.etapes a.titre {
+  position: relative;
   text-decoration: none;
+}
+
+:is(.liste, .etapes) a.titre::after {
+  content: "";
+  position: absolute;
+  inset: -0.75rem 0; /* 44 px au doigt */
 }
 
 .liste a.titre:hover {
   color: var(--accent);
-  text-decoration: underline;
 }
 
 .liste .meta {
   display: block;
-  color: var(--discret);
+  color: var(--encre-2);
   font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .liste .poignee {
-  color: var(--discret);
+  color: var(--trait-champ);
   cursor: grab;
 }
 
 .liste .numero {
-  width: 1.75rem;
-  color: var(--discret);
-  font-family: var(--police-titre);
-  font-size: 1.1rem;
+  width: 1.5rem;
+  color: var(--encre-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
   text-align: right;
-  font-variant-numeric: lining-nums tabular-nums;
+  font-variant-numeric: tabular-nums;
 }
 
 .liste.glisser-actif > li.sortable-ghost {
@@ -1224,32 +1807,33 @@ a.chiffre:hover {
   position: relative; /* les textes cachés (lecteurs d'écran) des cellules restent dans le cadre qui défile */
   overflow-x: auto;
   background: var(--surface);
-  border: 1px solid var(--ligne);
   border-radius: var(--rayon);
 }
 
 .tableau {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
 .tableau th,
 .tableau td {
-  padding: 0.7rem 1rem;
+  padding: 0.6rem 1rem;
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid var(--ligne);
 }
 
 .tableau th {
-  color: var(--discret);
-  font-size: 0.8rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  font-weight: 550;
   white-space: nowrap;
-  background: var(--surface);
+}
+
+.tableau :is(th, td):first-child {
+  padding-left: 1.25rem;
 }
 
 .tableau tbody tr:last-child td {
@@ -1257,7 +1841,7 @@ a.chiffre:hover {
 }
 
 .tableau tbody tr:hover {
-  background: var(--surface-2);
+  background: var(--survol);
 }
 
 .tableau .nombre {
@@ -1270,16 +1854,19 @@ a.chiffre:hover {
   flex-wrap: nowrap;
 }
 
-
+/* Dans une carte : la première et la dernière ligne touchent presque ses bords. */
 .liste.sans-cadre {
   background: none;
-  border: 0;
   border-radius: 0;
 }
 
 .liste.sans-cadre > li {
   padding-left: 0;
   padding-right: 0;
+}
+
+.carte > .liste.sans-cadre:last-child {
+  margin-bottom: -0.6rem;
 }
 
 .etapes {
@@ -1292,7 +1879,7 @@ a.chiffre:hover {
   display: flex;
   gap: 0.85rem;
   align-items: flex-start;
-  padding: 0.75rem 0;
+  padding: 0.7rem 0;
   border-top: 1px solid var(--ligne);
 }
 
@@ -1306,50 +1893,76 @@ a.chiffre:hover {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 1.8rem;
-  height: 1.8rem;
-  margin-top: 0.05rem;
-  border: 1.5px solid var(--ligne-forte);
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 50%;
-  color: var(--encre-2);
-  font-family: var(--police-titre);
+  background: var(--surface-2);
+  color: var(--encre);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.875rem;
 }
 
 .etapes .titre {
   display: inline-block;
   font-weight: 600;
-  min-height: 1.8rem;
-  line-height: 1.8rem;
+  min-height: 1.75rem;
+  line-height: 1.75rem;
 }
 
 .etapes .meta {
   display: block;
-  color: var(--discret);
-  font-size: 0.9rem;
+  color: var(--encre-2);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 37.5em) {
+  .carte {
+    padding: 1rem;
+  }
+
+  .chiffre {
+    flex-basis: 40%; /* deux par ligne */
+    padding: 0.7rem 1rem 0.75rem;
+  }
+
+  .liste > li {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .tableau th,
+  .tableau td {
+    padding: 0.55rem 0.7rem;
+  }
+
+  .tableau :is(th, td):first-child {
+    padding-left: 1rem;
+  }
 }
 
 /* 8. Badges, messages, états vides ---------------------------------------------------------- */
 
+/* Une étiquette grise. Un état qui va bien n'est qu'un mot de sa couleur ; seul ce qui demande une action a un fond. */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.18rem 0.6rem;
-  border-radius: 999px;
-  background: var(--surface-2);
+  padding: 0.15rem 0.5rem;
+  border-radius: 7px;
+  background: var(--survol);
   color: var(--encre-2);
-  font-size: 0.8rem;
-  font-weight: 650;
-  line-height: 1.35;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-decoration: none;
   white-space: nowrap;
 }
 
 .badge.point::before {
   content: "";
-  width: 0.45rem;
-  height: 0.45rem;
+  width: 0.4rem;
+  height: 0.4rem;
   border-radius: 50%;
   background: currentColor;
 }
@@ -1360,7 +1973,9 @@ a.chiffre:hover {
 }
 
 .badge.succes {
-  background: var(--succes-doux);
+  padding-left: 0;
+  padding-right: 0;
+  background: none;
   color: var(--succes);
 }
 
@@ -1378,10 +1993,15 @@ a.chiffre:hover {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
+/* Vide, elle ne prend pas de place. Des espaces du gabarit y restent : « :empty » seul ne suffit pas. */
 .messages:empty {
+  display: none;
+}
+
+.messages:not(:has(.message)) {
   display: none;
 }
 
@@ -1389,7 +2009,7 @@ a.chiffre:hover {
    (montrerMessages, partitions.js). Sa place en haut de la page ne change pas : rien ne saute. */
 .messages.suivent {
   position: sticky;
-  top: 0.75rem;
+  top: calc(var(--haut-colle) + 0.75rem);
   z-index: 30;
 }
 
@@ -1398,53 +2018,40 @@ a.chiffre:hover {
 }
 
 html:has(.messages.suivent) {
-  scroll-padding-top: var(--haut-messages, 6rem); /* leur hauteur, mesurée (partitions.js) */
+  scroll-padding-top: calc(var(--haut-colle) + var(--haut-messages, 6rem)); /* leur hauteur, mesurée (partitions.js) */
 }
 
 .message {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-  padding: 0.8rem 0.6rem 0.8rem 1rem;
-  border: 1px solid var(--ligne);
-  border-left: 4px solid var(--info);
-  border-radius: var(--rayon-petit);
+  padding: 0.85rem 0.6rem 0.85rem 1.125rem;
+  border-radius: var(--rayon);
   background: var(--surface);
-  box-shadow: var(--ombre-1);
 }
 
 .message > .icone {
   margin-top: 0.12rem;
-  color: var(--info);
+  color: var(--accent);
 }
 
 .message .texte-message {
   flex: 1;
   align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .message .bouton-icone {
   margin: -0.6rem 0 -0.6rem auto; /* garde 44 px de zone tactile sans grossir le message */
 }
 
-.message.success {
-  border-left-color: var(--succes);
-}
-
 .message.success > .icone {
   color: var(--succes);
 }
 
-.message.warning {
-  border-left-color: var(--attention);
-}
-
 .message.warning > .icone {
   color: var(--attention);
-}
-
-.message.error {
-  border-left-color: var(--danger);
 }
 
 .message.error > .icone {
@@ -1453,17 +2060,30 @@ html:has(.messages.suivent) {
 
 .alerte {
   display: flex;
-  gap: 0.85rem;
+  gap: 0.75rem;
   align-items: flex-start;
-  padding: 1rem 1.15rem;
+  padding: 0.95rem 1.125rem;
   border-radius: var(--rayon);
-  background: var(--info-doux);
+  background: var(--accent-doux);
   color: var(--encre);
 }
 
 .alerte > .icone {
-  margin-top: 0.1rem;
-  color: var(--info);
+  margin-top: 0.12rem;
+  color: var(--accent);
+}
+
+.alerte a {
+  color: inherit;
+  font-weight: 560;
+}
+
+.alerte a.bouton {
+  color: var(--sur-accent);
+}
+
+.alerte a.bouton:is(.secondaire, .discret) {
+  color: var(--encre);
 }
 
 .alerte.attention {
@@ -1494,67 +2114,59 @@ html:has(.messages.suivent) {
   margin-bottom: 0;
 }
 
+/* Rien à montrer : pas de cadre autour de rien. */
 .vide {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 3rem 1.5rem;
-  border: 1.5px dashed var(--ligne-forte);
-  border-radius: calc(var(--rayon) + 4px);
-  background: var(--surface);
+  padding: 3.5rem 1.5rem;
 }
 
 .vide .medaillon {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 4.25rem;
-  height: 4.25rem;
-  margin-bottom: 1.1rem;
-  border-radius: 50%;
-  background: var(--accent-doux);
-  color: var(--accent);
+  margin-bottom: 0.75rem;
+  color: var(--encre-3);
 }
 
 .vide .medaillon .icone {
-  width: 2rem;
-  height: 2rem;
-  stroke-width: 1.5;
+  width: 2.25rem;
+  height: 2.25rem;
+  stroke-width: 1.4;
 }
 
 .vide h1,
 .vide h2,
 .vide h3 {
-  font-family: var(--police-titre);
-  font-size: 1.35rem;
-  font-weight: 600;
-  margin-bottom: 0.4rem;
+  font-size: 1.125rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-bottom: 0.25rem;
 }
 
 .vide p {
-  max-width: 34rem;
-  color: var(--discret);
+  max-width: 32rem;
+  color: var(--encre-2);
+  text-wrap: balance;
 }
 
 .vide .actions {
   justify-content: center;
-  margin-top: 0.4rem;
+  margin-top: 0.25rem;
 }
 
 .vide.compact {
   padding: 2rem 1.25rem;
-  border-style: dashed;
-  background: var(--papier);
 }
 
-.vide.compact .medaillon {
-  width: 3.5rem;
-  height: 3.5rem;
+.vide.compact .medaillon .icone {
+  width: 1.9rem;
+  height: 1.9rem;
 }
 
-.vide.compact h3 {
-  font-size: 1.2rem;
+.vide.compact :is(h2, h3) {
+  font-size: 1rem;
 }
 
 /* 9. Dialogue ------------------------------------------------------------------------------- */
@@ -1562,15 +2174,15 @@ html:has(.messages.suivent) {
 /* La fenêtre tient dans la partie visible de l'écran : barre du navigateur (dvh) et clavier de téléphone
    (--hauteur-visible, --haut-cache et --bas-cache, partitions.js) compris. */
 dialog.dialogue {
-  --marge-fenetre: 2rem;
+  --marge-fenetre: 1.5rem;
   inset-block: var(--haut-cache, 0px) var(--bas-cache, 0px);
   width: min(32rem, calc(100vw - 2rem));
   max-height: calc(100vh - var(--marge-fenetre));
   max-height: calc(var(--hauteur-visible, 100dvh) - var(--marge-fenetre));
   scroll-padding-block: 1rem 6rem; /* un champ atteint par Tab ne s'arrête pas sous les boutons */
   padding: 0;
-  border: 1px solid var(--ligne);
-  border-radius: calc(var(--rayon) + 2px);
+  border: 0;
+  border-radius: var(--rayon);
   background: var(--surface);
   color: var(--encre);
   box-shadow: var(--ombre-2);
@@ -1583,7 +2195,6 @@ dialog.dialogue {
 
 dialog.dialogue::backdrop {
   background: var(--voile);
-  backdrop-filter: blur(2px);
 }
 
 .dialogue-entete {
@@ -1591,12 +2202,14 @@ dialog.dialogue::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 0.75rem 0.25rem 1.5rem;
+  padding: 0.75rem 0.75rem 0.25rem 1.5rem;
 }
 
 .dialogue-entete h2 {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.018em;
 }
 
 .dialogue-entete .bouton-icone {
@@ -1604,7 +2217,11 @@ dialog.dialogue::backdrop {
 }
 
 .dialogue-corps {
-  padding: 0.5rem 1.5rem 1rem;
+  padding: 0.5rem 1.5rem 1.25rem;
+}
+
+.dialogue-corps > p {
+  margin-bottom: 0.75rem;
 }
 
 .dialogue-corps > :last-child {
@@ -1620,15 +2237,15 @@ dialog.dialogue::backdrop {
   flex-wrap: wrap-reverse;
   justify-content: flex-end;
   gap: 0.6rem;
-  padding: 1rem 1.5rem 1.25rem;
+  padding: 0.75rem 1.5rem;
   border-top: 1px solid var(--ligne);
-  background: var(--papier);
+  background: var(--surface);
 }
 
 /* Il reste quelque chose à voir dessous (partitions.js). */
 .reste-a-defiler .dialogue-actions {
   border-top-color: var(--ligne-forte);
-  box-shadow: 0 -8px 14px -8px var(--voile);
+  box-shadow: 0 -8px 14px -10px var(--voile);
 }
 
 /* Fenêtre très basse (clavier ouvert, téléphone couché) : la place va aux champs. */
@@ -1651,10 +2268,10 @@ dialog.dialogue::backdrop {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
-  padding: 2.5rem 1.5rem;
-  border: 2px dashed var(--ligne-forte);
-  border-radius: calc(var(--rayon) + 4px);
+  gap: 0.2rem;
+  padding: 2.25rem 1.5rem;
+  border: 1.5px dashed var(--trait-champ);
+  border-radius: var(--rayon);
   background: var(--surface);
   text-align: center;
   cursor: pointer;
@@ -1668,27 +2285,27 @@ dialog.dialogue::backdrop {
 }
 
 .zone-depot:focus-within {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
 .zone-depot > .icone {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2rem;
+  height: 2rem;
   margin-bottom: 0.4rem;
   color: var(--accent);
   stroke-width: 1.5;
 }
 
 .zone-depot .titre-depot {
-  font-family: var(--police-titre);
-  font-size: 1.25rem;
-  font-weight: 600;
+  font-size: 1.125rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
 }
 
 .zone-depot .aide-depot {
-  color: var(--discret);
-  font-size: 0.9rem;
+  color: var(--encre-2);
+  font-size: 0.875rem;
 }
 
 .zone-depot input[type="file"] {
@@ -1706,54 +2323,101 @@ dialog.dialogue::backdrop {
   color: var(--accent);
 }
 
-/* 11. Grille de miniatures ------------------------------------------------------------------ */
+/* 11. Pages en petit, sigles ---------------------------------------------------------------- */
 
+/* Le haut de la page seulement (titre et premières portées) : une page entière, si petite, est un gris uniforme. */
 .grille-miniatures {
   display: grid;
-  gap: 1.5rem 1.25rem;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 1.4rem 1.375rem;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .miniature {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  margin: 0;
+  display: block;
   color: inherit;
   text-decoration: none;
 }
 
+/* Une vraie feuille posée sur la table : blanche, un filet, une ombre légère. Rien par-dessus l'image. */
 .miniature .page {
   position: relative;
-  aspect-ratio: 1 / 1.414; /* format A4 */
+  display: block;
+  isolation: isolate;
+  aspect-ratio: 1.37;
+  margin-bottom: 0.5rem;
   overflow: hidden;
-  border: 1px solid var(--ligne);
-  border-radius: 3px;
-  background: var(--page-pdf);
-  box-shadow: 0 1px 1px rgba(60, 45, 20, 0.08), 0 4px 10px rgba(60, 45, 20, 0.08);
-  transition: transform var(--transition), box-shadow var(--transition);
+  border-radius: var(--rayon-vignette);
+  background: var(--page-vignette);
+  box-shadow: var(--page-ombre);
+  transition: box-shadow var(--transition);
 }
 
 .miniature .page img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: top;
+  filter: var(--page-filtre);
+  mix-blend-mode: var(--page-melange);
 }
 
 .miniature .page .badge {
   position: absolute;
-  top: 0.45rem;
-  left: 0.45rem;
-  box-shadow: var(--ombre-1);
+  bottom: 0.35rem;
+  left: 0.35rem;
 }
 
-a.miniature:hover .page {
-  transform: translateY(-2px);
-  box-shadow: 0 2px 4px rgba(60, 45, 20, 0.1), 0 10px 24px rgba(60, 45, 20, 0.14);
+/* Favori : une étoile dans un rond, au coin de la page (dans le bloc de la page, position: relative). */
+.etoile-page {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 0.75px var(--page-filet);
+  color: var(--etoile);
+  pointer-events: none; /* toucher la page l'ouvre, coin compris */
+}
+
+.etoile-page .icone {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: currentColor;
+  stroke-width: 1.2;
+}
+
+/* Pas encore de partie ; « tacet » : une partie existe, mais pas pour moi. */
+.miniature.sans-page .page {
+  border: 1px dashed var(--trait-champ);
+  background: transparent;
+  box-shadow: none;
+}
+
+.miniature.tacet .page {
+  background: var(--surface);
+}
+
+.miniature.tacet .page img {
+  opacity: 0.38;
+}
+
+@media (hover: hover) {
+  a.miniature:hover .page {
+    box-shadow: var(--page-ombre), 0 0 0 1.5px var(--accent);
+  }
+
+  a.miniature:hover .legende-titre {
+    color: var(--accent);
+  }
 }
 
 .miniature .legende-titre {
@@ -1763,18 +2427,74 @@ a.miniature:hover .page {
   line-clamp: 2;
   overflow: hidden;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
-a.miniature:hover .legende-titre {
-  color: var(--accent);
+/* « La balançoire » : l'article s'allège devant le mot qui range le morceau. */
+.legende-titre .article {
+  font-weight: 450;
 }
 
 .miniature .legende-meta {
   display: block;
-  color: var(--discret);
-  font-size: 0.85rem;
+  overflow: hidden;
+  color: var(--encre-2);
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 68.75em) {
+  .grille-miniatures {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    column-gap: 1.1rem;
+  }
+}
+
+/* Téléphone : trois de front, quelle que soit sa largeur. */
+@media (max-width: 37.5em) {
+  .grille-miniatures {
+    gap: 0.875rem 0.75rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .miniature .page {
+    margin-bottom: 0.4rem;
+  }
+
+  .miniature .legende-titre {
+    font-size: 0.875rem;
+    line-height: 1.2;
+  }
+
+  .miniature .legende-meta {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+}
+
+/* Le sigle d'une formation : <span class="sigle" style="{% couleurs_formation f.couleur %}">HF</span>. */
+.sigle {
+  --cote: 2.5rem;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--cote);
+  height: var(--cote);
+  border-radius: calc(var(--cote) * 0.3);
+  background: var(--sigle);
+  color: var(--sur-sigle);
+  font-size: calc(var(--cote) * 0.37);
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.sigle.petit {
+  --cote: 2rem;
 }
 
 /* 12. Fil d'Ariane, pagination -------------------------------------------------------------- */
@@ -1783,12 +2503,12 @@ a.miniature:hover .legende-titre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.15rem;
-  margin: 0 0 0.6rem;
+  gap: 0 0.15rem;
+  margin: -0.35rem 0 0.35rem;
   padding: 0;
   list-style: none;
-  font-size: 0.9rem;
-  color: var(--discret);
+  font-size: 0.875rem;
+  color: var(--encre-2);
 }
 
 .fil li {
@@ -1799,30 +2519,70 @@ a.miniature:hover .legende-titre {
 
 .fil li + li::before {
   content: "";
-  width: 0.45rem;
-  height: 0.45rem;
+  width: 0.4rem;
+  height: 0.4rem;
   margin: 0 0.45rem 0 0.2rem;
-  border-top: 1.5px solid var(--ligne-forte);
-  border-right: 1.5px solid var(--ligne-forte);
+  border-top: 1.5px solid var(--encre-3);
+  border-right: 1.5px solid var(--encre-3);
   transform: rotate(45deg);
 }
 
 .fil a {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
-  color: var(--discret);
+  color: var(--encre-2);
   text-decoration: none;
 }
 
+.fil a::after {
+  content: "";
+  position: absolute;
+  inset: -6px -10px;
+}
+
 .fil a:hover {
-  color: var(--accent);
+  color: var(--encre);
   text-decoration: underline;
 }
 
 .fil [aria-current="page"] {
   color: var(--encre);
-  font-weight: 550;
+}
+
+/* Téléphone : une flèche vers la page d'où l'on vient. Le titre, juste dessous, dit déjà où l'on est. */
+@media (max-width: 43.6875em) {
+  .fil ol {
+    margin: -0.5rem 0 0;
+  }
+
+  .fil li:not(:nth-last-child(2)) {
+    display: none;
+  }
+
+  .fil li:nth-last-child(2)::before {
+    content: "";
+    flex: none;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin: 0 0.35rem 0 0.2rem;
+    border: solid var(--encre-2);
+    border-width: 0 0 1.75px 1.75px;
+    transform: rotate(45deg);
+  }
+
+  .fil a {
+    min-height: var(--cible);
+    font-size: 0.9375rem;
+    font-weight: 540;
+  }
+
+  .fil ~ * h1 {
+    font-size: 1.5625rem;
+    line-height: 1.2;
+    letter-spacing: -0.024em;
+  }
 }
 
 .pagination {
@@ -1830,7 +2590,7 @@ a.miniature:hover .legende-titre {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
   margin: 2rem 0 0;
 }
 
@@ -1845,19 +2605,27 @@ a.miniature:hover .legende-titre {
   padding: 0 0.75rem;
   border-radius: var(--rayon-petit);
   color: var(--encre-2);
-  font-weight: 550;
+  font-size: 0.9375rem;
+  font-weight: 500;
   text-decoration: none;
   font-variant-numeric: tabular-nums;
 }
 
+.pagination a > span {
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+}
+
 .pagination a:hover {
-  background: var(--surface-2);
+  background: var(--survol);
   color: var(--encre);
 }
 
 .pagination [aria-current="page"] {
-  background: var(--accent-fond);
-  color: var(--sur-accent);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 650;
 }
 
 .carte .pagination {
@@ -1867,7 +2635,6 @@ a.miniature:hover .legende-titre {
 .pagination .ellipse {
   min-width: 1.5rem;
   padding: 0;
-  color: var(--discret);
 }
 
 /* Page de connexion et pages sans navigation --------------------------------------------- */
@@ -1876,69 +2643,56 @@ a.miniature:hover .legende-titre {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 3rem 1rem 2rem;
+  padding: clamp(1.5rem, 9vh, 6rem) 1rem 2rem;
 }
 
 .accueil-connexion .messages {
   width: 100%;
-  max-width: 27rem;
+  max-width: 25rem;
 }
 
 .accueil-connexion .carte {
   width: 100%;
-  max-width: 27rem;
-  padding: 2rem 2rem 1.75rem;
+  max-width: 25rem;
+  padding: 2rem;
 }
 
 .blason {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.5rem;
   text-align: center;
 }
 
 .blason .icone {
-  width: 3.2rem;
-  height: 3.2rem;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.3rem;
   color: var(--accent);
 }
 
 .blason .nom-site {
-  font-family: var(--police-titre);
-  font-size: 2.1rem;
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: 1.5625rem;
+  font-weight: 660;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
 }
 
 .blason .devise {
-  color: var(--discret);
-  font-size: 0.95rem;
+  color: var(--encre-2);
+  font-size: 0.9375rem;
 }
 
-.blason .portee {
-  width: 7rem;
-  margin-top: 0.5rem;
-}
-
-@media (max-width: 600px) {
-  .accueil-connexion {
-    padding-top: 1.5rem;
-  }
-
-  .accueil-connexion .messages {
-  width: 100%;
-  max-width: 27rem;
-}
-
-.accueil-connexion .carte {
+@media (max-width: 37.5em) {
+  .accueil-connexion .carte {
     padding: 1.5rem 1.25rem;
   }
 }
 
 .aide-repliable {
-  font-size: 0.9rem;
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
   color: var(--encre-2);
 }
 
@@ -1949,6 +2703,15 @@ a.miniature:hover .legende-titre {
   color: var(--accent);
   cursor: pointer;
   font-weight: 550;
+}
+
+.lien-seul {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cible);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  text-decoration: none;
 }
 
 .aide-repliable[open] > summary {
@@ -1981,78 +2744,88 @@ a.miniature:hover .legende-titre {
   }
 }
 
-
 /* Page de référence /aide/styles/ ------------------------------------------------------------ */
 
 .sommaire ol {
-  columns: 13rem auto;
-  column-gap: 2rem;
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.sommaire li {
-  padding: 0.2rem 0;
-  break-inside: avoid;
-}
-
-.nuancier,
-.planche-icones {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.sommaire a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--encre-2);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.sommaire a:hover {
+  color: var(--accent);
+}
+
 .nuancier {
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: 0 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .nuancier li {
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  padding: 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--ligne);
-  border-radius: var(--rayon);
-  color: var(--discret);
-  font-size: 0.85rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
 }
 
-.nuancier li span {
-  height: 3rem;
-  margin-bottom: 0.35rem;
-  border: 1px solid var(--ligne);
+.nuancier li > span:first-child {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: var(--rayon-petit);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--encre) 12%, transparent);
 }
 
 .nuancier code {
+  display: block;
   background: none;
   padding: 0;
   color: var(--encre);
 }
 
+.nuancier small {
+  display: block;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
 .planche-icones {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .planche-icones li {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.55rem 0.7rem;
-  background: var(--surface);
-  border: 1px solid var(--ligne);
-  border-radius: var(--rayon-petit);
-  color: var(--encre);
+  min-height: 2.5rem;
 }
 
 .planche-icones code {
   background: none;
   padding: 0;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   color: var(--encre-2);
   overflow-wrap: anywhere;
 }
@@ -2060,7 +2833,11 @@ a.miniature:hover .legende-titre {
 /* 13. Utilitaires ----------------------------------------------------------------------------- */
 
 .discret {
-  color: var(--discret);
+  color: var(--encre-2);
+}
+
+.icone.discret {
+  color: var(--encre-3);
 }
 
 .petit {
@@ -2107,6 +2884,7 @@ a.miniature:hover .legende-titre {
 @media print {
   .entete-site,
   .pied-site,
+  .barre-bas,
   .messages,
   .actions {
     display: none !important;

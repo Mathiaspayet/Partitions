@@ -2,11 +2,11 @@
 Informations disponibles dans toutes les pages (processeur de contexte « web.contexte.partitions »).
 
 - rubrique : l'entrée du menu à mettre en valeur (accueil, bibliotheque, import, formations, setlists,
-  tablettes, reglages, compte, aide) ;
+  tablettes, reglages, compte, plus, aide) ;
 - sujet_aide : le sujet d'aide du bouton « ? » (une vue peut le fixer elle-même dans son contexte) ;
 - version, version_date : la version installée, sa date et son heure ; profil : le Profil de la personne connectée ;
 - est_administrateur : le rôle ; mode_jeu : la présentation courte (web.mode, jamais un droit) ;
-- nb_a_verifier : imports que cette personne a à vérifier (pastille du menu Import).
+- nb_a_verifier : imports que cette personne a à vérifier (pastille d'Import, point sur « Plus »).
 """
 from datetime import datetime
 
@@ -23,6 +23,7 @@ RUBRIQUES = {
     ("web", "livret"): "setlists",
     ("web", "feuille_setlist"): "setlists",
     ("web", "mon_compte"): "compte",
+    ("web", "plus"): "plus",
     ("web", "reglages"): "reglages",
     ("web", "corbeille"): "reglages",
     ("web", "historique"): "reglages",

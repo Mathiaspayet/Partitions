@@ -16,7 +16,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -121,6 +120,7 @@ class LecteurTelephoneTest {
         ouvrir()
         val barre = cadre("barre-lecture")
         annoter()
+        attendre(hasTestTag("barre-commandes"))
         val page = cadre("calque-entree")
         assertTrue("page $page sous la barre $barre", page.top >= barre.bottom)
         // Les outils se partagent le blanc du haut et celui du bas : aucune page n'est cachée, même la plus haute.
@@ -128,7 +128,9 @@ class LecteurTelephoneTest {
         for (bouton in listOf("page-precedente", "page-suivante", "page-suivante")) {
             compose.onNodeWithTag(bouton).performClick()
             compose.waitForIdle()
+            // Les deux moitiés reçoivent les mêmes comptes, lus une fois : dès que l'une est là, l'autre aussi.
             attendre(hasTestTag("barre-commandes"))
+            compose.onNodeWithTag("barre-annotations").assertExists()
             val p = cadre("calque-entree")
             hauts.add(p.top)
             assertTrue("commandes au-dessus de $p", cadre("barre-commandes").bottom <= p.top)
@@ -263,7 +265,7 @@ class LecteurTelephoneTest {
     fun `retour pendant la saisie d'un texte - le texte tape est pose, pas perdu`() {
         ouvrir()
         annoter()
-        compose.onNodeWithTag("outil-texte").performScrollTo().performClick()
+        compose.onNodeWithTag("outil-texte").performClick()
         compose.onNodeWithTag("calque-entree").performTouchInput { click(Offset(width * 0.3f, height * 0.3f)) }
         attendre(hasTestTag("champ-texte"))
         compose.onNodeWithTag("champ-texte").performTextInput("rit. ici")

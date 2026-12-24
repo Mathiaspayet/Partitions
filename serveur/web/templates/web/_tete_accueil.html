@@ -1,0 +1,9 @@
+{# La date, et la recherche : une loupe au téléphone, un champ ailleurs. #}
+<div class="tete-accueil">
+  <h1>{% now "l j F" as aujourd_hui %}<span class="visuellement-cache">Accueil, </span>{{ aujourd_hui|capfirst }}</h1>
+  <form class="recherche" role="search" method="get" action="{% url 'web:bibliotheque' %}">
+    {% icone "recherche" %}<label class="visuellement-cache" for="q">Chercher un morceau</label>
+    <input type="search" name="q" id="q" placeholder="Chercher un morceau" autocomplete="off">
+  </form>
+  <a class="bouton-icone" href="{% url 'web:bibliotheque' %}" title="Chercher un morceau">{% icone "recherche" 24 titre="Chercher un morceau" %}</a>
+</div>

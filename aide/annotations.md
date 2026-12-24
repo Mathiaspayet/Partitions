@@ -20,7 +20,7 @@ Les outils :
 - **Sélection**, pour déplacer ou supprimer une annotation ;
 - **Gomme**, qui n'efface que vos propres annotations.
 
-Avec un stylet, activez **Stylet seulement** dans les réglages : le stylet écrit, le doigt tourne
+Avec un stylet, activez **Stylet seulement** (**Plus**, puis **Annotations**) : le stylet écrit, le doigt tourne
 les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit aussi : la main posée
 est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
 
@@ -35,7 +35,7 @@ trait a la même épaisseur que les autres. Touchez « Page entière », en bas,
 Écrivez directement sur la page ; un trait fin montre où elle s'arrête. Tant que la barre d'outils est
 affichée, le doigt écrit et ne tourne plus les pages :
 
-- touchez **‹** ou **›**, près de **Terminer**, pour changer de page sans fermer les outils ;
+- touchez une des deux flèches près de **Terminer**, pour changer de page sans fermer les outils ;
 - touchez **Terminer** pour revenir à la lecture. Le bouton « retour » du téléphone (barre à trois boutons)
   fait la même chose. Si votre téléphone n'a pas ce bouton, un glissé depuis le bord de la page est pris
   pour un trait : passez par **Terminer**.
@@ -53,14 +53,14 @@ bon endroit. Un bouton **← retour** reste affiché pour revenir d'où vous ven
 
 ## Les annotations de l'autre compte
 
-Vous pouvez afficher celles de l'autre personne (case **Voir les annotations de l'autre compte**, dans **Réglages**, puis **Annotations**). Elles
+Vous pouvez afficher celles de l'autre personne (« Annotations de l'autre compte », dans **Plus**, puis **Annotations**). Elles
 s'affichent plus pâles, sous les vôtres, et restent en lecture seule : vous ne pouvez ni les modifier
 ni les effacer. C'est pareil sur la tablette et dans le lecteur web.
 
 ## Sur l'ordinateur ou l'iPad
 
-Le lecteur web (bouton **Lire** sur un morceau ou une setlist) affiche aussi les annotations. Le
-bouton **Annoter** y propose les mêmes outils, au doigt, au stylet ou à la souris : ce que vous écrivez
+Le lecteur web (**Ouvrir ma partie** sur un morceau, **Jouer** sur une setlist) affiche aussi les
+annotations. Le bouton **Annoter** y propose les mêmes outils, au doigt, au stylet ou à la souris : ce que vous écrivez
 sur l'iPad se retrouve à l'identique sur la tablette, et l'inverse. Pincez avec deux doigts pour agrandir
 la page et écrire plus finement : deux doigts n'écrivent jamais. Il faut être en ligne : hors ligne, les
 outils se grisent.

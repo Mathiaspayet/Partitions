@@ -9,80 +9,70 @@
 <div class="entete-page">
   <div>
     <h1>{{ setlist.titre }}</h1>
-    <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if formation %} · <a href="{% url 'web:ensemble' formation.uuid %}">{{ formation.nom }}</a>{% endif %}</p>
+    <p class="sous-titre points">{% if quand %}<span>{{ quand }}</span>{% endif %}{% if setlist.lieu %}<span>{{ setlist.lieu }}</span>{% endif %}{% if formation %}<span><a href="{% url 'web:ensemble' formation.uuid %}">{{ formation.nom }}</a></span>{% endif %}</p>
   </div>
   <div class="actions">
     {% include "web/setlists/_lire.html" %}
-    <form method="post" action="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank" class="en-ligne">{% csrf_token %}
-      <button type="submit" class="bouton secondaire" title="Ouvre la feuille et en range une copie dans Exports/Feuilles sur le NAS">{% icone "imprimer" %}Feuille A4</button>
-    </form>
-    {% if peut_modifier %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
-    {% endif %}    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-dupliquer">{% icone "plus" %}Dupliquer</button>
+    {% if peut_modifier %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>{% endif %}
   </div>
 </div>
 {% if not peut_modifier %}
-<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Cette setlist est celle de {{ setlist.proprietaire.profil.nom_affiche|default:"quelqu'un d'autre" }} : vous pouvez la lire. Pour la changer, faites-en la vôtre avec « Dupliquer ».{% if setlist.deposee_par_id %} Après une restauration du NAS, elle attend d'être confirmée : d'ici là, des morceaux peuvent manquer.{% endif %}</p></div>
+<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Setlist de {{ setlist.proprietaire.profil.nom_affiche|default:"quelqu'un d'autre" }} : pour la changer, dupliquez-la.{% if setlist.deposee_par_id %} Après une restauration du NAS, elle attend d'être confirmée : d'ici là, des morceaux peuvent manquer.{% endif %}</p></div>
 {% elif setlist.deposee_par_id %}{# §4.7 : rendue par la tablette d'un autre après une restauration #}
 <div class="alerte attention section">{% icone "attention" %}
-  <div class="invitation"><p class="sans-marge"><strong>Setlist à confirmer.</strong> Après une restauration du NAS, elle est revenue de la tablette de {{ setlist.deposee_par.profil.nom_affiche|default:setlist.deposee_par.get_username }}. En attendant, les autres n'y voient que les morceaux que cette personne voit elle-même. Relisez-la : si c'est bien celle que {% if setlist.proprietaire_id == user.pk %}vous aviez{% else %}{{ setlist.proprietaire.profil.nom_affiche|default:setlist.proprietaire.get_username }} avait{% endif %} faite, confirmez-la, et tous ses morceaux reviennent chez ceux qui la voient. La modifier la confirme aussi.</p>
+  <div class="invitation"><p class="sans-marge"><strong>Setlist à confirmer.</strong> Après une restauration du NAS, elle est revenue de la tablette de {{ setlist.deposee_par.profil.nom_affiche|default:setlist.deposee_par.get_username }} : des morceaux peuvent manquer chez les autres. Si c'est bien celle que {% if setlist.proprietaire_id == user.pk %}vous aviez{% else %}{{ setlist.proprietaire.profil.nom_affiche|default:setlist.proprietaire.get_username }} avait{% endif %} faite, confirmez-la.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirmer"><button type="submit" class="bouton">Confirmer la setlist</button></form></div></div>
 {% endif %}
-{% if setlist.notes %}<p class="carte notes-setlist">{{ setlist.notes|linebreaksbr }}</p>{% endif %}
-{% if feuille_nas %}<p class="discret petit">Dernière feuille A4 rangée sur le NAS le {{ feuille_nas.fin|default:feuille_nas.cree_le|date:"j F à H:i" }} :
-  <a href="{% url 'web:telecharger' feuille_nas.pk %}">{{ feuille_nas.chemin }}</a>.</p>{% endif %}
+{% if setlist.notes %}<p class="notes-setlist">{{ setlist.notes|linebreaksbr }}</p>{% endif %}
 
 <div class="mise-en-page-setlist section">
   <div class="colonne-principale">
     {% include "web/setlists/_elements.html" %}
-    {% if peut_modifier %}<section class="carte section" aria-labelledby="titre-ajouter">
-      <h2 id="titre-ajouter" class="petit-titre sans-marge">Ajouter</h2>
-      <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
+    {% if peut_modifier %}<section class="carte ajouter" aria-label="Ajouter">
+      <form method="post" class="ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
         <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="oeuvre">
-        <label class="filtre large"><span>Une œuvre</span>
-          <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Tapez un titre…" autocomplete="off" required data-choix-oeuvre>
-          <input type="hidden" name="oeuvre" data-uuid-oeuvre>
-          <datalist id="liste-oeuvres">{% for oeuvre in oeuvres %}<option value="{{ oeuvre.libelle }}" data-uuid="{{ oeuvre.uuid }}">{% if oeuvre.deja %}déjà dans la setlist{% endif %}</option>{% endfor %}</datalist>
-        </label>
-        <button type="submit" class="bouton">{% icone "plus" %}Ajouter l'œuvre</button>
+        <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Ajouter un morceau…" aria-label="Ajouter un morceau" autocomplete="off" required data-choix-oeuvre>
+        <input type="hidden" name="oeuvre" data-uuid-oeuvre>
+        <datalist id="liste-oeuvres">{% for oeuvre in oeuvres %}<option value="{{ oeuvre.libelle }}" data-uuid="{{ oeuvre.uuid }}">{% if oeuvre.deja %}déjà dans la setlist{% endif %}</option>{% endfor %}</datalist>
+        <button type="submit" class="bouton">Ajouter<span class="visuellement-cache"> le morceau</span></button>
       </form>
-      <div class="rangee marge-haut-petite">
-        <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
-          <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="pause">
-          <label class="filtre"><span>Une pause</span><input name="texte" placeholder="Entracte" maxlength="200"></label>
-          <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Pause</button>
-        </form>
-        <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
-          <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="texte">
-          <label class="filtre"><span>Un texte</span><input name="texte" placeholder="Présentation des musiciens" maxlength="1000" required></label>
-          <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Texte</button>
-        </form>
-      </div>
+      <form method="post" class="ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
+        <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="pause">
+        <input name="texte" placeholder="Entracte" aria-label="Nom de la pause" maxlength="200">
+        <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Pause</button>
+      </form>
+      <form method="post" class="ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
+        <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="texte">
+        <input name="texte" placeholder="À dire au public…" aria-label="Texte à afficher" maxlength="1000" required>
+        <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Texte</button>
+      </form>
     </section>{% endif %}
   </div>
 
   <aside class="colonne-laterale">
-    <section class="carte" aria-labelledby="titre-livrets">
-      <h2 id="titre-livrets" class="petit-titre sans-marge">Livrets PDF</h2>
-      <p class="discret petit">Toutes les parties dans l'ordre, avec un sommaire : pour l'iPad, ou à imprimer en secours.</p>
-      <ul class="pile sans-marge liste-boutons">
-        {% for compte in comptes %}{% if compte.profil %}<li><a class="bouton secondaire large" href="{% url 'web:livret' setlist.uuid compte.profil.uuid %}">{% icone "telecharger" 18 %}Livret de {{ compte.profil.nom_affiche|default:compte.get_username }}</a></li>{% endif %}{% endfor %}
+    <section aria-labelledby="titre-livrets">
+      <h2 class="titre-lot" id="titre-livrets">À imprimer</h2>
+      <ul class="lot">
+        <li><form method="post" action="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank">{% csrf_token %}
+          <button type="submit" class="entree" title="Ouvre la feuille et en range une copie dans Exports/Feuilles sur le NAS">{% icone "imprimer" %}<span class="texte"><span class="titre">Feuille A4</span></span></button></form></li>
+        {% if feuille_nas %}<li><a class="entree" href="{% url 'web:telecharger' feuille_nas.pk %}" title="{{ feuille_nas.chemin }}">{% icone "telecharger" %}<span class="texte"><span class="titre">Dernière feuille</span><span class="valeur">{{ feuille_nas.fin|default:feuille_nas.cree_le|date:"j F à H:i" }}</span></span></a></li>{% endif %}
+        {% for compte in comptes %}{% if compte.profil %}<li><a class="entree" href="{% url 'web:livret' setlist.uuid compte.profil.uuid %}">{% icone "partition" %}<span class="texte"><span class="titre">Livret de {{ compte.profil.nom_affiche|default:compte.get_username }}</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}{% endfor %}
       </ul>
     </section>
-    <section class="carte" aria-labelledby="titre-tablettes">
-      <h2 id="titre-tablettes" class="petit-titre sans-marge">Tablettes</h2>
-      <ul class="liste sans-cadre">
+    <section aria-labelledby="titre-tablettes">
+      <h2 class="titre-lot" id="titre-tablettes">Tablettes</h2>
+      <ul class="lot">
         {% for ligne in etat.tablettes %}
-        <li><div class="principal"><span class="titre">{{ ligne.appareil.nom }}</span><span class="meta">{{ ligne.appareil.utilisateur.profil.nom_affiche|default:ligne.appareil.utilisateur.get_username }}</span></div>
-          <span class="badge {% if ligne.statut == 'prete' %}succes point{% elif ligne.statut == 'manquants' %}attention{% endif %}">{{ ligne.texte }}</span></li>
-        {% empty %}<li><span class="discret petit">Aucune tablette reliée. <a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette ou un téléphone</a></span></li>{% endfor %}
+        <li class="entree">{% icone "tablettes" %}<span class="texte"><span class="titre">{{ ligne.appareil.nom }}</span><span class="valeur">{{ ligne.appareil.utilisateur.profil.nom_affiche|default:ligne.appareil.utilisateur.get_username }} · <span class="{% if ligne.statut == 'prete' %}texte-succes{% elif ligne.statut == 'manquants' %}texte-attention{% endif %}">{{ ligne.texte }}</span></span></span></li>
+        {% empty %}<li><a class="entree" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}<span class="texte"><span class="titre">Ajouter une tablette</span></span>{% icone "chevron_droite" %}</a></li>{% endfor %}
       </ul>
     </section>
-    {% if peut_modifier %}<section class="carte">
-      <form method="post" data-confirmer="La setlist « {{ setlist.titre }} » ira à la corbeille. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+    <ul class="lot autres-actions">
+      <li><button type="button" class="entree" data-ouvrir-dialogue="dialogue-dupliquer">{% icone "copier" %}<span class="texte"><span class="titre">Dupliquer</span></span></button></li>
+      {% if peut_modifier %}<li><form method="post" data-confirmer="La setlist « {{ setlist.titre }} » ira à la corbeille. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
         <input type="hidden" name="action" value="corbeille">
-        <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre la setlist à la corbeille</button>
-      </form>
-    </section>{% endif %}
+        <button type="submit" class="entree danger">{% icone "corbeille" %}<span class="texte"><span class="titre">Mettre à la corbeille</span></span></button></form></li>{% endif %}
+    </ul>
   </aside>
 </div>
 
@@ -91,12 +81,10 @@
     <div class="dialogue-entete"><h2 id="dialogue-dupliquer-titre">Dupliquer la setlist</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
     <div class="dialogue-corps formulaire">
-      <p class="discret">Une nouvelle setlist avec les mêmes morceaux, pauses et textes, dans le même ordre. Celle-ci ne change pas.</p>
       <div class="champ"><label for="copie-titre">Titre</label>
         <input id="copie-titre" name="titre" type="text" maxlength="200" required value="{{ titre_copie }}"></div>
       <div class="champ"><label for="copie-date">Date</label>
-        <input id="copie-date" name="date" type="date">
-        <p class="aide-champ">Laissez vide si la date n'est pas encore connue.</p></div>
+        <input id="copie-date" name="date" type="date"></div>
     </div>
     <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Dupliquer</button></div>
   </form>

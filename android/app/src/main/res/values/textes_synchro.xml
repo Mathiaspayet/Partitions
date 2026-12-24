@@ -3,30 +3,34 @@
 <resources>
     <string name="synchro_titre_premiere">Première synchronisation</string>
     <string name="synchro_en_cours_titre">La tablette reçoit vos partitions</string>
-    <string name="synchro_en_cours_explication">Laissez l\'appli ouverte, la tablette branchée si possible : l\'écran reste allumé jusqu\'à la fin. La première fois, cela peut prendre plusieurs minutes.</string>
+    <string name="synchro_en_cours_explication">Quelques minutes la première fois. Laissez l\'appli ouverte, l\'appareil branché si possible.</string>
     <string name="synchro_sur">(%1$d sur %2$d)</string>
     <string name="synchro_terminee_titre">C\'est prêt</string>
-    <string name="synchro_terminee">Vos partitions sont sur la tablette : elles restent lisibles même sans réseau.</string>
+    <string name="synchro_terminee">Vos partitions se lisent même sans réseau.</string>
     <plurals name="synchro_manquants_plus_tard">
         <item quantity="one">%1$d partition arrivera à la prochaine synchronisation.</item>
         <item quantity="many">%1$d partitions arriveront à la prochaine synchronisation.</item>
         <item quantity="other">%1$d partitions arriveront à la prochaine synchronisation.</item>
     </plurals>
     <!-- Données mobiles : aussi utilisés par l'écran d'état. -->
-    <string name="synchro_attente_wifi_titre">Bibliothèque reçue, partitions à télécharger</string>
-    <string name="synchro_attente_wifi_explication">Pour ne pas consommer votre forfait, l\'appli a reçu les fiches, les setlists et les annotations, mais pas les pages des partitions. Elles se téléchargeront toutes seules à la prochaine synchronisation en Wi-Fi. Si vous en avez besoin avant, téléchargez-les maintenant, ou autorisez la 4G et la 5G dans Réglages, Synchronisation.</string>
+    <string name="synchro_attente_wifi_titre">Partitions à télécharger</string>
+    <string name="synchro_attente_wifi_explication">Elles arriveront seules au prochain Wi-Fi, ou tout de suite sur votre forfait.</string>
     <string name="synchro_telecharger_maintenant">Télécharger maintenant (%1$s)</string>
     <string name="synchro_ouvrir_bibliotheque">Ouvrir la bibliothèque</string>
-    <string name="synchro_pas_appairee">La tablette n\'est pas encore reliée au NAS : elle ne peut pas recevoir de partitions.</string>
+    <string name="synchro_pas_appairee">Reliez-la au NAS pour recevoir vos partitions.</string>
     <string name="synchro_relier">Relier la tablette</string>
     <string name="synchro_relier_de_nouveau">Relier de nouveau</string>
     <string name="synchro_mettre_a_jour">Mettre à jour l\'appli</string>
-    <string name="synchro_nas_injoignable">Le NAS ne répond pas. Vérifiez qu\'il est allumé et que la tablette a du réseau : le Wi-Fi de la maison ; ailleurs, un Wi-Fi ou la 4G, si le NAS a une adresse en https://.</string>
-    <string name="synchro_reprise_seule">Vous pouvez réessayer, ou continuer sans attendre : la synchronisation se fera toute seule dès que le NAS répondra.</string>
+    <string name="synchro_nas_injoignable">Vérifiez qu\'il est allumé et que l\'appareil a du réseau (Wi-Fi ou 4G). La synchronisation se fera toute seule dès qu\'il répondra.</string>
     <string name="synchro_reessayer">Réessayer</string>
     <string name="synchro_continuer_sans_attendre">Continuer sans attendre</string>
     <!-- Le geste « tirer vers le bas » des écrans de la bibliothèque. -->
     <string name="tirer_relacher">Relâchez pour synchroniser</string>
     <string name="tirer_en_cours">Synchronisation…</string>
     <string name="tirer_telechargement">Encore %1$s à télécharger. Vous pouvez continuer à utiliser l\'appli, cela se fait tout seul.</string>
+    <string name="synchro_pas_appairee_titre">Tablette pas encore reliée</string>
+    <string name="synchro_refusee_titre">Liaison refusée</string>
+    <string name="synchro_maj_titre">Mise à jour nécessaire</string>
+    <string name="synchro_erreur_titre">Synchronisation interrompue</string>
+    <string name="synchro_nas_injoignable_titre">Le NAS ne répond pas</string>
 </resources>

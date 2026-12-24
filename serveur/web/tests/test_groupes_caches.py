@@ -47,10 +47,11 @@ SHA = "sha256"
 # Adresse (nom, ou chemin d'une adresse sans nom) -> ce qu'il faut pour l'ouvrir : un genre d'objet par argument.
 ADRESSES = {
     "web:accueil": (), "web:bibliotheque": (), "web:oeuvre": ("oeuvre",), "web:oeuvre_decoupe": ("oeuvre",),
+    "web:ajouter_a_une_setlist": ("oeuvre",),
     "web:livret_oeuvre": ("oeuvre", "profil"), "web:partie_remplacer": ("partie",), "web:exporter_annote": ("partie",),
     "web:telecharger": ("tache",), "web:ensembles": (), "web:ensemble": ("ensemble",), "web:acces_formation": ("ensemble",),
     "web:setlists": (), "web:setlist": ("setlist",), "web:livret": ("setlist", "profil"), "web:feuille_setlist": ("setlist",),
-    "web:manquants": (), "web:mon_compte": (), "web:mode": (), "web:manifeste": (), "web:reglages": (), "web:corbeille": (),
+    "web:manquants": (), "web:mon_compte": (), "web:plus": (), "web:mode": (), "web:manifeste": (), "web:reglages": (), "web:corbeille": (),
     "web:historique": (), "web:aide": (), "web:styles": (), "web:aide_sujet": ("sujet",),
     "comptes:comptes": (), "comptes:connexion": (), "comptes:deconnexion": (), "comptes:premiere_connexion": (),
     "comptes:changer_mot_de_passe": (), "comptes:reinitialiser": ("compte",),
@@ -243,7 +244,7 @@ class ToutesLesAdressesTests(Base):
             "importation:chercher_oeuvres": [{"q": AUTRE_MOT}, {"q": "polka"}],
             "importation:explorer": [{"chemin": "/volume1"}],
             "lecteur:api_annotations": [{"partie": self.trompette.uuid}, {"partie": self.partie.uuid}],
-            "lecteur:partie": [{"formation": fanfare.uuid}],
+            "lecteur:partie": [{"formation": fanfare.uuid}], "web:ajouter_a_une_setlist": [{"formation": fanfare.uuid}],
             "api:imports": [{"uuids": f"{self.recu.uuid},{self.mon_import.uuid}"}],
             "web:mode": [{"mode": "admin"}], "api:synchro": [{"depuis": "0", "complet": "1"}, {"depuis": "5", "limite": "3"}],
         }  # fmt: skip
@@ -262,6 +263,11 @@ class ToutesLesAdressesTests(Base):
                 {"action": "choix", "compte": moi, "ensemble": fanfare, "partie": "tacet"},
                 {"action": "archiver_morceau", "ensemble": fanfare, "archive": "1"},
                 {"action": "repertoire", "ensemble": fanfare, "statut": "actuel"}, {"action": "repertoire", "ensemble": fanfare, "statut": "retirer"},
+            ],
+            "web:ajouter_a_une_setlist": [
+                {}, {"action": "ajouter", "setlist": self.bal.uuid}, {"action": "ajouter", "setlist": self.a_elle.uuid},
+                {"action": "annuler", "setlist": self.bal.uuid, "cle": self.bal.elements[0]["cle"]},
+                {"action": "creer", "titre": "Essai", "type": "concert", "ensemble": fanfare},
             ],
             "web:ensembles": [{}, {"nom": ""}],
             "web:ensemble": [

@@ -6,12 +6,14 @@ import re
 import uuid
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django.test import TestCase, override_settings
 from django.urls import resolve, reverse
 
 from bibliotheque.tests.outils import creer_compte, creer_oeuvre, creer_partie
+from web.tests.test_couleurs import contraste
 
 U1 = uuid.UUID("11111111-1111-4111-8111-111111111111")
 U2 = uuid.UUID("22222222-2222-4222-8222-222222222222")
@@ -26,6 +28,7 @@ NOMS_RESERVES = {
     "web:ensemble": ((U1,), "/formations/"),
     "web:setlists": ((), "/setlists/"),
     "web:setlist": ((U1,), "/setlists/"),
+    "web:ajouter_a_une_setlist": ((U1,), "/oeuvres/"),
     "web:livret": ((U1, U2), "/setlists/"),
     "web:livret_oeuvre": ((U1, U2), "/oeuvres/"),
     "web:exporter_annote": ((U1,), "/parties/"),
@@ -60,6 +63,12 @@ NOMS_RESERVES = {
 PAGES_PUBLIQUES = {"exploitation:sante"} | {nom for nom in NOMS_RESERVES if nom.startswith("comptes:")}
 # Pages réelles (les autres mènent à « Bientôt disponible » tant que leur module ne les a pas écrites).
 PAGES_REELLES = PAGES_PUBLIQUES | {nom for nom in NOMS_RESERVES if nom.startswith("web:")}
+
+
+def morceau(contenu, classe):
+    """Le menu <nav class="…"> de la page."""
+    debut = contenu.index(f'<nav class="{classe}"')
+    return contenu[debut : contenu.index("</nav>", debut)]
 
 
 def est_provisoire(nom, arguments):
@@ -115,6 +124,19 @@ class NomsReservesTests(TestCase):
                 self.assertRedirects(reponse, f"{connexion}?next={adresse}")
 
 
+def feuille_de_style():
+    return Path(finders.find("web/partitions.css")).read_text(encoding="utf-8")
+
+
+def variables(nuit=False):
+    """Les variables de couleur de la charte : {nom: "#rrggbb"}, telles que la nuit les redéfinit."""
+    jour, _, sombre = feuille_de_style().partition("@media screen and (prefers-color-scheme: dark) {")
+    couleurs = dict(re.findall(r"^  --([a-z0-9-]+): (#[0-9a-f]{6});", jour, re.M))
+    if nuit:
+        couleurs.update(re.findall(r"^    --([a-z0-9-]+): (#[0-9a-f]{6});", sombre, re.M))
+    return couleurs
+
+
 class PagesDuSocleTests(TestCase):
     def setUp(self):
         self.camille = creer_compte("camille")
@@ -163,9 +185,26 @@ class PagesDuSocleTests(TestCase):
         self.assertIn(reverse("web:aide_sujet", args=["demarrer"]), contenu)  # « ? » vers le sujet de la page
 
     def test_rubrique_du_menu_mise_en_valeur(self):
-        contenu = self.client.get(reverse("importation:liste")).content.decode()
-        self.assertEqual(contenu.count('aria-current="page"'), 2)  # menu large et menu mobile
-        self.assertRegex(contenu, r'<a href="/import/" aria-current="page"')
+        """Une seule dans les onglets, une seule dans la barre du téléphone, où « Plus » mène à ce qu'elle ne montre pas."""
+        for nom, onglet, barre in (
+            ("importation:liste", "importation:liste", "web:plus"),
+            ("web:setlists", "web:setlists", "web:setlists"),
+            ("web:bibliotheque", "web:bibliotheque", "web:bibliotheque"),
+            ("web:accueil", None, "web:accueil"),
+            ("web:aide", None, "web:plus"),
+        ):
+            with self.subTest(nom=nom):
+                contenu = self.client.get(reverse(nom)).content.decode()
+                onglets, bas = morceau(contenu, "navigation-principale"), morceau(contenu, "barre-bas")
+                self.assertEqual(re.findall(r'<a href="([^"]+)" aria-current="page"', bas), [reverse(barre)])
+                self.assertEqual(re.findall(r'<a href="([^"]+)" aria-current="page"', onglets), [reverse(onglet)] if onglet else [])
+
+    def test_ce_qu_un_ipad_debout_n_affiche_pas_est_dans_plus(self):
+        """Tablettes et Réglages y laissent leur place à « Plus » : il porte alors la marque de la page en cours."""
+        for nom in ("synchro:tablettes", "web:reglages"):
+            onglets = morceau(self.client.get(reverse(nom)).content.decode(), "navigation-principale")
+            for adresse, classe in ((nom, "nav-large"), ("web:plus", "nav-plus")):
+                self.assertIn(f'<li class="{classe}"><a href="{reverse(adresse)}" aria-current="page"', onglets)
 
     def test_la_deconnexion_est_un_formulaire(self):
         contenu = self.client.get(reverse("web:accueil")).content.decode()
@@ -183,6 +222,12 @@ class PagesDuSocleTests(TestCase):
         ids = re.findall(r'\sid="([^"]+)"', contenu)
         doublons = {element for element in ids if ids.count(element) > 1}
         self.assertEqual(doublons, set(), "chaque id est unique dans la page")
+        # Toutes les couleurs de la feuille de style y sont, avec leur rôle ; rien n'y cite une variable disparue.
+        definies = set(re.findall(r"^  --([a-z0-9-]+):", feuille_de_style(), re.M))
+        self.assertLessEqual({"papier", "surface", "encre", "accent", "page-vignette", "voile"}, {nom for nom, _ in page.context["couleurs"]})
+        self.assertTrue(all(role for _, role in page.context["couleurs"]))
+        citees = set(re.findall(r"--([a-z][a-z0-9-]+)", re.sub(r'style="--f-clair[^"]*"', "", contenu)))
+        self.assertLessEqual(citees, definies)
 
     def test_pages_des_comptes_connecte(self):
         for nom in ("comptes:comptes", "comptes:changer_mot_de_passe", "comptes:deconnexion"):
@@ -210,8 +255,46 @@ class FichiersStatiquesTests(TestCase):
 
     def test_le_css_a_les_deux_themes(self):
         css = Path(finders.find("web/partitions.css")).read_text(encoding="utf-8")
-        self.assertIn("prefers-color-scheme: dark", css)
+        self.assertIn("@media screen and (prefers-color-scheme: dark)", css)  # jamais sur le papier
         self.assertIn("prefers-reduced-motion", css)
+
+    @override_settings(WHITENOISE_AUTOREFRESH=False)
+    def test_police_du_site(self):
+        """La police est servie par le NAS (jamais par un site tiers), avec sa licence, et demandée dès l'en-tête."""
+        police = settings.STATIC_URL + "web/polices/instrument-sans.woff2"
+        reponse = self.client.get(police)
+        self.assertEqual((reponse.status_code, reponse["Content-Type"]), (200, "font/woff2"))
+        self.assertIn("immutable", reponse["Cache-Control"])
+        self.assertEqual(b"".join(reponse.streaming_content)[:4], b"wOF2")
+        licence = Path(finders.find("web/polices/OFL.txt")).read_text(encoding="utf-8")
+        self.assertIn("SIL OPEN FONT LICENSE", licence.upper())
+        self.assertIn('url("polices/instrument-sans.woff2")', feuille_de_style())
+        self.assertIn("font-display: swap", feuille_de_style())
+        self.assertNotRegex(feuille_de_style(), r"url\([\"']?(https?:)?//")
+        page = self.client.get(reverse("comptes:connexion"), follow=True)
+        self.assertContains(page, f'<link rel="preload" href="{police}" as="font" type="font/woff2" crossorigin>', html=True)
+
+    def test_barre_du_navigateur_et_manifeste_accordes(self):
+        """La barre du navigateur prolonge la table : l'en-tête y est posé, sans fond à lui, et le téléphone n'en a pas."""
+        page = self.client.get(reverse("comptes:connexion"), follow=True)
+        self.assertContains(page, f'content="{variables()["papier"]}" media="(prefers-color-scheme: light)"')
+        self.assertContains(page, f'content="{variables(nuit=True)["papier"]}" media="(prefers-color-scheme: dark)"')
+        manifeste = self.client.get(reverse("web:manifeste")).json()
+        self.assertEqual((manifeste["theme_color"], manifeste["background_color"]), (variables()["papier"], variables()["papier"]))
+
+    def test_textes_lisibles_le_jour_et_la_nuit(self):
+        """Contraste AA : 4,5 pour un texte, 3 pour une icône ou le bord d'un champ."""
+        for nuit in (False, True):
+            c = variables(nuit)
+            textes = [(encre, fond) for encre in ("encre", "encre-2", "accent") for fond in ("papier", "surface", "surface-2")]
+            textes += [("sur-accent", "accent-fond"), ("sur-accent", "accent-fond-survol"), ("sur-sigle", "sigle"), ("sur-danger", "danger-fond")]
+            textes += [("partie-texte", "partie-fond"), ("accent", "accent-doux")]
+            textes += [(etat, fond) for etat in ("danger", "succes", "attention") for fond in ("surface", f"{etat}-doux")]
+            signes = [(signe, fond) for signe in ("encre-3", "trait-champ", "etoile") for fond in ("papier", "surface")]
+            for seuil, paires in ((4.5, textes), (3, signes)):
+                for devant, fond in paires:
+                    with self.subTest(nuit=nuit, devant=devant, fond=fond):
+                        self.assertGreaterEqual(contraste(c[devant], c[fond]), seuil)
 
 
 class EtiquettesTests(TestCase):

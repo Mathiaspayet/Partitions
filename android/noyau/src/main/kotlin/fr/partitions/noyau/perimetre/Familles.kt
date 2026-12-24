@@ -46,10 +46,19 @@ object Familles {
      * Les familles que la personne joue dans cette formation ; sans pupitre ici, celles de tous ses pupitres.
      * Liste vide : elle n'a aucun pupitre, on lui montre tout.
      */
-    fun mesGroupes(pupitres: Collection<Pupitre>, instruments: Map<String, Instrument>, utilisateur: String, ensemble: String? = null): List<String> {
+    fun mesGroupes(pupitres: Collection<Pupitre>, instruments: Map<String, Instrument>, utilisateur: String, ensemble: String? = null): List<String> =
+        dansLOrdreDuConducteur(pupitresDIci(pupitres, utilisateur, ensemble).map { it.instrument }, instruments)
+
+    /** Les instruments (uuid) des mêmes pupitres : ceux d'un pupitre principal, puis dans l'ordre du conducteur. */
+    fun mesInstruments(pupitres: Collection<Pupitre>, instruments: Map<String, Instrument>, utilisateur: String, ensemble: String? = null): List<String> =
+        pupitresDIci(pupitres, utilisateur, ensemble).mapNotNull { p -> instruments[p.instrument]?.let { p.principal to it } }
+            .sortedWith(compareBy({ !it.first }, { it.second.ordre }, { it.second.uuid }))
+            .map { it.second.uuid }.distinct()
+
+    /** Les pupitres de la personne dans cette formation ; aucun ici : tous les siens. */
+    private fun pupitresDIci(pupitres: Collection<Pupitre>, utilisateur: String, ensemble: String?): List<Pupitre> {
         val siens = pupitres.filter { it.utilisateur == utilisateur && !it.supprime }
-        val ici = siens.filter { !ensemble.isNullOrEmpty() && it.ensemble == ensemble }
-        return dansLOrdreDuConducteur(ici.ifEmpty { siens }.map { it.instrument }, instruments)
+        return siens.filter { !ensemble.isNullOrEmpty() && it.ensemble == ensemble }.ifEmpty { siens }
     }
 
     /**
@@ -74,14 +83,33 @@ object Familles {
         }
     }
 
-    private fun cleDeTri(partie: Partie, instruments: Map<String, Instrument>): Cle {
+    /**
+     * L'instrument d'où partent les autres parties d'un morceau : celui de ma partie, sinon le premier des miens, s'il
+     * est d'une famille montrée. null (une autre famille, toutes les parties, aucun pupitre) : l'ordre du conducteur.
+     */
+    private fun instrumentDeDepart(mienne: Partie?, instruments: Map<String, Instrument>, groupes: List<String>?, mesInstruments: List<String>): Instrument? =
+        if (groupes == null) null
+        else (listOf(mienne?.instrument) + mesInstruments).firstNotNullOfOrNull { uuid -> instruments[uuid]?.takeIf { groupeDe(it) in groupes } }
+
+    /**
+     * L'instrument de départ, ceux de sa famille qui le suivent dans l'ordre du conducteur, ceux qui le précèdent, puis
+     * les autres familles. Un alto lit « Ténor, Baryton, Soprano » : le soprano, rare, ne passe plus devant.
+     */
+    private fun rangInstrument(instrument: Instrument, depart: Instrument?): Int = when {
+        depart == null || instrument.uuid == depart.uuid -> 0
+        groupeDe(instrument) != groupeDe(depart) -> 3
+        instrument.ordre >= depart.ordre -> 1
+        else -> 2
+    }
+
+    private fun cleDeTri(partie: Partie, instruments: Map<String, Instrument>, depart: Instrument?): Cle {
         val instrument = instruments[partie.instrument]
         val sansInstrument = ORDRE_SANS_INSTRUMENT.indexOf(partie.type)
         val rangs = when {
-            partie.type == "conducteur" -> intArrayOf(RANG_CONDUCTEUR, 0, 0, partie.ordre)
-            instrument != null -> intArrayOf(0, instrument.ordre, numero(partie), partie.ordre)
-            sansInstrument >= 0 -> intArrayOf(1 + sansInstrument, 0, 0, partie.ordre)
-            else -> intArrayOf(RANG_AUTRE, 0, numero(partie), partie.ordre)
+            partie.type == "conducteur" -> intArrayOf(RANG_CONDUCTEUR, 0, 0, 0, partie.ordre)
+            instrument != null -> intArrayOf(0, rangInstrument(instrument, depart), instrument.ordre, numero(partie), partie.ordre)
+            sansInstrument >= 0 -> intArrayOf(1 + sansInstrument, 0, 0, 0, partie.ordre)
+            else -> intArrayOf(RANG_AUTRE, 0, 0, numero(partie), partie.ordre)
         }
         return Cle(rangs, partie.uuid.lowercase())
     }
@@ -92,12 +120,20 @@ object Familles {
     /**
      * Les parties d'un morceau à montrer, dans l'ordre :
      * 1. ma partie (résultat de §7.2 : uuid, TACET ou null), toujours, quelle que soit la famille choisie ;
-     * 2. celles des familles choisies, dans l'ordre du conducteur puis des pupitres ;
+     * 2. celles des familles choisies : les autres pupitres de mon instrument, les instruments de sa famille qui le
+     *    suivent dans l'ordre du conducteur, puis ceux qui le précèdent ; aucun instrument à moi dans ces familles :
+     *    l'ordre du conducteur ; pour un même instrument, l'ordre des pupitres ;
      * 3. les grilles, lead sheets et paroles qui ne sont à aucun instrument.
      * Toutes les parties (groupes = null) : en plus, celles dont l'instrument n'est pas reconnu, et le conducteur
      * en dernier. Les anciennes versions et la corbeille n'y sont jamais.
      */
-    fun partiesMontrees(parties: Collection<Partie>, instruments: Map<String, Instrument>, groupes: List<String>?, maPartie: String? = null): Montrees {
+    fun partiesMontrees(
+        parties: Collection<Partie>,
+        instruments: Map<String, Instrument>,
+        groupes: List<String>?,
+        maPartie: String? = null,
+        mesInstruments: List<String> = emptyList(),
+    ): Montrees {
         val enService = parties.filter(::enService)
         val mienne = enService.firstOrNull { it.uuid == maPartie }
 
@@ -108,7 +144,8 @@ object Familles {
             return groupeDe(instrument) in groupes
         }
 
-        val autres = enService.filter { it !== mienne && aMontrer(it) }.sortedBy { cleDeTri(it, instruments) }
+        val depart = instrumentDeDepart(mienne, instruments, groupes, mesInstruments)
+        val autres = enService.filter { it !== mienne && aMontrer(it) }.sortedBy { cleDeTri(it, instruments, depart) }
         val montrees = listOfNotNull(mienne) + autres
         val libelles = libellesCourts(montrees, instruments)
         return Montrees(

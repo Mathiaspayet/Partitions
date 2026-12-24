@@ -212,7 +212,7 @@ class GrandeBibliotheque(TestCase):
         reponse = self.client.get("/bibliotheque/?tri=duree")
         self.assertContains(reponse, 'hx-get="/bibliotheque/?tri=duree&amp;page=2" hx-target="#resultats"')
         reponse = self.client.get("/bibliotheque/?page=7")
-        self.assertContains(reponse, "300 œuvres")
+        self.assertContains(reponse, "300 morceaux")
         self.assertContains(reponse, "Page 7 sur 7")
         self.assertContains(reponse, "Morceau 0299")
         self.assertNotContains(reponse, "Morceau 0287")

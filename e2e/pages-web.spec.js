@@ -11,7 +11,7 @@ const { test, expect, connecter } = require("./outils");
 async function ouvrirSetlist(page, titre) {
   await page.goto("/setlists/");
   // Titre exact : « Fête de la musique » ne doit pas ouvrir sa copie « Fête de la musique 2027 ».
-  await page.locator("a.titre").filter({ hasText: new RegExp(`^\\s*${titre}\\s*$`) }).first().click();
+  await page.locator("a.entree").filter({ has: page.locator(".titre", { hasText: new RegExp(`^\\s*${titre}\\s*$`) }) }).first().click();
   await expect(page.locator("#elements")).toBeVisible();
 }
 
@@ -50,9 +50,83 @@ test.describe("pages web", () => {
     expect(await page.evaluate(() => window.pasRecharge), "la page ne doit pas être rechargée").toBe(true);
     await expect(page).toHaveURL(/q=danube/);
     await expect(page.locator(".legende-titre").first()).toContainText("Danube");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 morceau trouvé");
+    // Les filtres sont repliés derrière leur bouton ; leur nombre s'y voit, et chacun se retire d'un toucher.
+    await expect(page.locator("input[name=mes_parties]")).toBeHidden();
+    await page.getByRole("button", { name: "Filtres" }).click();
     const reponse = page.waitForResponse((r) => r.url().includes("mes_parties=1"));
     await page.check("input[name=mes_parties]");
     await reponse;
+    await expect(page.getByRole("button", { name: "Filtres 1 en place" })).toBeVisible();
+    await page.getByRole("button", { name: "Filtres 1 en place" }).click();
+    await page.getByRole("link", { name: "Retirer le filtre Où j'ai une partie" }).click();
+    await expect(page).toHaveURL(/\/bibliotheque\/\?q=danube$/);
+    await expect(page.locator("#recherche-q")).toHaveValue("danube");
+    await expect(page.locator(".filtres-poses")).toHaveCount(0);
+  });
+
+  test("bibliothèque : « / » mène à la recherche, une apostrophe de moins ne gêne pas", async ({ page }) => {
+    await page.goto("/bibliotheque/");
+    await page.keyboard.press("/");
+    await expect(page.locator("#recherche-q")).toBeFocused();
+    await expect(page.locator("#recherche-q")).toHaveValue("");
+    await page.keyboard.type("larlesienne");
+    await expect(page.locator(".grille-miniatures > li")).toHaveCount(1);
+    await expect(page.locator(".legende-titre").first()).toHaveText("L'Arlésienne, farandole");
+  });
+
+  test("bibliothèque : lien avec filtres, « Retour » et « Suivant » du navigateur gardent les filtres et les champs", async ({ page }) => {
+    const oeuvres = page.locator(".grille-miniatures > li");
+    const champ = page.locator("#recherche-q");
+    await page.goto("/bibliotheque/?favoris=1&tri=duree&q=");
+    await expect(page.locator("select[name=tri]")).toHaveValue("duree");
+    await expect(page.locator("input[name=favoris]")).toBeChecked();
+    await page.goto("/bibliotheque/");
+    const toutes = await oeuvres.count();
+    await champ.fill("danube");
+    await expect(oeuvres).toHaveCount(1);
+    await champ.fill("greensleeves");
+    await expect(page.locator(".legende-titre").first()).toHaveText("Greensleeves");
+    await page.getByRole("button", { name: "Filtres" }).click();
+    let reponse = page.waitForResponse((r) => r.url().includes("tri=compositeur"));
+    await page.selectOption("select[name=tri]", "compositeur");
+    await reponse;
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 morceau trouvé · par compositeur");
+
+    await page.goBack();
+    await expect(page.locator("select[name=tri]")).toHaveValue("titre");
+    await expect(champ).toHaveValue("greensleeves");
+    await page.goBack();
+    await expect(page.locator(".legende-titre").first()).toContainText("Danube");
+    await expect(champ).toHaveValue("danube");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 morceau trouvé");
+    await page.goForward();
+    await expect(page.locator(".legende-titre").first()).toHaveText("Greensleeves");
+    await expect(champ).toHaveValue("greensleeves");
+    await page.goBack();
+    await page.goBack();
+    await expect(oeuvres).toHaveCount(toutes);
+    await expect(champ).toHaveValue("");
+
+    // Une page que htmx n'a plus en mémoire est redemandée : elle revient entière, pas les résultats seuls.
+    await champ.fill("danube");
+    await expect(page).toHaveURL(/q=danube/);
+    await page.evaluate(() => sessionStorage.removeItem("htmx-history-cache"));
+    await page.goBack();
+    await expect(oeuvres).toHaveCount(toutes);
+    await expect(page.locator(".entete-site")).toHaveCount(1);
+    await expect(page.locator("#panneau-filtres")).toHaveCount(1);
+
+    // De même en revenant de la fiche d'un morceau.
+    await champ.fill("danube");
+    await expect(oeuvres).toHaveCount(1);
+    await expect(page).toHaveURL(/q=danube/);
+    await page.click(".miniature");
+    await expect(page.locator("h1")).toContainText("Danube");
+    await page.goBack();
+    await expect(page.locator(".entete-site")).toHaveCount(1);
+    await expect(champ).toHaveValue("danube");
+    await expect(oeuvres).toHaveCount(1);
   });
 
   test("glisser-déposer : le nouvel ordre de la setlist est enregistré", async ({ page }) => {
@@ -154,7 +228,7 @@ test.describe("pages web", () => {
     await page.click("a:has-text('Livret de Camille')");
     await page.click("button:has-text('Fabriquer le PDF')");
     await expect(page.locator("#bouton-fabriquer")).toBeDisabled();
-    const lien = page.locator("#taches-export a.bouton", { hasText: "Télécharger" }).first();
+    const lien = page.locator("#taches-export a.entree", { hasText: "Camille.pdf" }).first();
     await expect(lien).toBeVisible({ timeout: 30_000 });
     // Le PDF est prêt : le bouton redevient « Fabriquer le PDF » sans recharger la page.
     await expect(page.locator("#bouton-fabriquer")).toBeEnabled();
@@ -181,24 +255,26 @@ test.describe("pages web", () => {
     const onglet = page.waitForEvent("popup");
     await page.click("button:has-text('Feuille A4')");
     await (await onglet).close();
-    const lien = page.locator("a[href*='/exports/']", { hasText: "Exports/Feuilles/" });
+    const lien = page.locator("a[href*='/exports/']", { hasText: "Dernière feuille" });
     await expect(async () => {
       await page.reload();
       await expect(lien).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 30_000 });
-    await expect(lien).toContainText("Fête de la musique 2027.pdf");
+    await expect(lien).toHaveAttribute("title", /^Exports\/Feuilles\/.*Fête de la musique 2027\.pdf$/);
     const [telechargement] = await Promise.all([page.waitForEvent("download"), lien.click()]);
     expect(telechargement.suggestedFilename()).toMatch(/Fête de la musique 2027\.pdf$/);
     expect(fs.readFileSync(await telechargement.path()).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
-  test("setlist : « Ajouter l'œuvre » distingue deux œuvres de même titre, et un second clic n'ajoute rien", async ({ page }) => {
+  test("setlist : « Ajouter un morceau » distingue deux œuvres de même titre, et un second clic n'ajoute rien", async ({ page }) => {
     // Un second arrangement d'« Amazing Grace » (même titre, même compositeur).
     await page.goto("/bibliotheque/");
-    await page.click("button:has-text('Nouvelle œuvre')");
+    await page.click("summary:has-text('Gérer')");
+    await page.click("button:has-text('Nouveau morceau')");
+    await expect(page.locator(".gerer")).not.toHaveAttribute("open"); // le menu s'est replié derrière la fenêtre
     await page.fill("#dialogue-oeuvre input[name=titre]", "Amazing Grace");
     await page.fill("#dialogue-oeuvre input[name=compositeur]", "John Newton");
-    await page.click("#dialogue-oeuvre button:has-text(\"Créer l'œuvre\")");
+    await page.click("#dialogue-oeuvre button:has-text(\"Créer le morceau\")");
     await expect(page).toHaveURL(/\/oeuvres\/[0-9a-f-]{36}\/$/);
     const nouvelle = page.url().match(/oeuvres\/([0-9a-f-]{36})/)[1];
     // Cet arrangement-là est celui du big band.
@@ -215,24 +291,24 @@ test.describe("pages web", () => {
     const lignes = page.locator("#elements li[data-uuid]");
     const nombre = await lignes.count();
     await page.fill("#choix-oeuvre", choisie.valeur);
-    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await page.click("button:has-text(\"Ajouter le morceau\")");
     await expect(lignes).toHaveCount(nombre + 1);
     await expect(lignes.last().locator("a.titre")).toHaveAttribute("href", `/oeuvres/${nouvelle}/`);
     // Le champ est vide : un second clic ne rajoute pas l'œuvre précédente.
     await expect(page.locator("#choix-oeuvre")).toHaveValue("");
     await expect(page.locator("[data-uuid-oeuvre]")).toHaveValue("");
-    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await page.click("button:has-text(\"Ajouter le morceau\")");
     await expect(page.locator("#choix-oeuvre:invalid")).toHaveCount(1);
     expect(await page.$eval("#choix-oeuvre", (champ) => champ.validationMessage)).toBe(
-      "Tapez le titre d'une œuvre, puis choisissez-la dans la liste.",
+      "Tapez le titre d'un morceau, puis choisissez-le dans la liste.",
     );
     await page.waitForTimeout(500);
     await expect(lignes).toHaveCount(nombre + 1);
     // Un texte qui ne désigne aucune proposition n'est pas envoyé non plus.
     await page.fill("#choix-oeuvre", "Amazing");
-    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await page.click("button:has-text(\"Ajouter le morceau\")");
     expect(await page.$eval("#choix-oeuvre", (champ) => champ.validationMessage)).toBe(
-      "Choisissez une œuvre parmi celles proposées sous le champ.",
+      "Choisissez un morceau parmi ceux proposés sous le champ.",
     );
     await page.waitForTimeout(500);
     await expect(lignes).toHaveCount(nombre + 1);
@@ -264,16 +340,17 @@ test.describe("pages web", () => {
 
   test("bibliothèque : le filtre « Statut au répertoire » s'active dès qu'on choisit une formation", async ({ page }) => {
     await page.goto("/bibliotheque/");
+    await page.getByRole("button", { name: "Filtres" }).click();
     const statut = page.locator("select[name=statut]");
     await expect(statut).toBeDisabled();
-    const etiquette = page.locator("label.filtre:has(select[name=statut])");
-    await expect(etiquette).toHaveAttribute("title", "Choisissez d'abord une formation");
+    const premierChoix = statut.locator("option").first();
+    await expect(premierChoix).toHaveText("Par formation"); // écrit dans le filtre grisé, pas dans une bulle
     const resultats = page.locator(".grille-miniatures > li");
     let reponse = page.waitForResponse((r) => r.url().includes("formation="));
     await page.selectOption("select[name=formation]", { label: "Harmonie de démonstration" });
     await reponse;
     await expect(statut).toBeEnabled();
-    expect(await etiquette.getAttribute("title")).toBeFalsy();
+    await expect(premierChoix).toHaveText("Tous");
     const toutes = await resultats.count();
     reponse = page.waitForResponse((r) => r.url().includes("statut=a_travailler"));
     await statut.selectOption("a_travailler");
@@ -286,15 +363,19 @@ test.describe("pages web", () => {
     await page.selectOption("select[name=formation]", "");
     await reponse;
     await expect(statut).toBeDisabled();
-    await expect(etiquette).toHaveAttribute("title", "Choisissez d'abord une formation");
+    await expect(premierChoix).toHaveText("Par formation");
     await expect(statut).toHaveValue("");
     await expect(resultats).not.toHaveCount(1);
+    // « Précédent » rend le filtre avec sa formation : il se choisit de nouveau.
+    await page.goBack();
+    await expect(statut).toBeEnabled();
+    await expect(premierChoix).toHaveText("Tous");
   });
 
   test("corbeille : mettre une œuvre à la corbeille (avec confirmation) puis la restaurer", async ({ page }) => {
     await page.goto("/bibliotheque/?q=greensleeves");
     await page.click(".miniature");
-    await page.click("button:has-text(\"Mettre l'œuvre à la corbeille\")");
+    await page.click("#titre-fiche ~ * button:has-text(\"Mettre à la corbeille\")");
     await expect(page.locator("#dialogue-confirmation[open]")).toBeVisible();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
     // Il est dans une setlist à venir : la page dit laquelle avant de le jeter.
@@ -392,7 +473,7 @@ async function debordement(page, largeur) {
 }
 
 async function adressesAVisiter(page) {
-  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/tablettes/ajouter/", "/tablettes/installer/", "/import/"];
+  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/tablettes/ajouter/", "/tablettes/installer/", "/import/", "/plus/", "/aide/styles/"];
   // Toutes les pages d'aide, lues sur /aide/ : une adresse d'exemple trop longue (« http://… ») ne
   // doit faire déborder aucune d'elles sur un téléphone.
   await page.goto("/aide/");
@@ -400,7 +481,7 @@ async function adressesAVisiter(page) {
   await page.goto("/bibliotheque/");
   adresses.push(await page.getAttribute(".miniature", "href"));
   await page.goto("/setlists/");
-  adresses.push(await page.getAttribute(".liste a.titre", "href"));
+  adresses.push(await page.locator('main a[href^="/setlists/"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute("href")).find((adresse) => /^\/setlists\/[0-9a-f-]{36}\/$/.test(adresse))));
   await page.goto("/formations/");
   adresses.push(await page.getAttribute(".carte-formation", "href"));
   return adresses;
@@ -434,27 +515,140 @@ test.describe("petits écrans", () => {
 
   test("à 375 px, aucune page ne déborde en largeur", async ({ page }) => {
     await connecter(page);
-    // Au moins une sauvegarde, pour que sa page montre son tableau (le worker n'en fait une au
-    // démarrage qu'après 8 h 45) : un tableau large défile dans son cadre, sans élargir la page.
+    // Au moins une sauvegarde, pour que sa page montre sa liste (le worker n'en fait une au
+    // démarrage qu'après 8 h 45).
     await page.goto("/etat/sauvegardes/");
-    if (!(await page.locator("table.tableau").count())) {
+    if (!(await page.locator("[data-ouvrir-dialogue^=restaurer]").count())) {
       await page.click("button:has-text('Sauvegarder maintenant')");
       await expect
-        .poll(async () => (await page.goto("/etat/sauvegardes/")) && page.locator("table.tableau").count(), { timeout: 60_000 })
+        .poll(async () => (await page.goto("/etat/sauvegardes/")) && page.locator("[data-ouvrir-dialogue^=restaurer]").count(), { timeout: 60_000 })
         .toBeGreaterThan(0);
     }
     for (const adresse of await adressesAVisiter(page)) {
       const reponse = await page.goto(adresse);
       expect(reponse.status(), adresse).toBe(200);
       // Les parties repliées aussi (« Modifier cette partie » et son bouton « Mettre cette partie à la
-      // corbeille ») : on les ouvre comme sur le téléphone.
-      await page.evaluate(() => document.querySelectorAll("details.aide-repliable").forEach((d) => (d.open = true)));
+      // corbeille », le détail d'une tablette ou d'un compte) : on les ouvre comme sur le téléphone.
+      await page.evaluate(() => document.querySelectorAll("details.aide-repliable, details.depliable").forEach((d) => (d.open = true)));
       const mesure = await debordement(page, 375);
       expect(mesure.largeur, `${adresse} déborde : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(375);
       if (process.env.E2E_CAPTURES) {
         await page.screenshot({ path: `${process.env.E2E_CAPTURES}/375${adresse.replace(/[^a-z0-9]+/gi, "_")}.png`, fullPage: true });
       }
     }
+  });
+
+  test("en-tête du site : une ligne basse ; iPad debout en mode jeu, toutes les rubriques sans détour", async ({ page, context, baseURL }) => {
+    await connecter(page);
+    const hauteur = () => page.locator(".entete-site").evaluate((entete) => entete.offsetHeight);
+    const debut = () => page.locator(".bande-page").evaluate((bande) => bande.getBoundingClientRect().top);
+    for (const [largeur, attendue] of [[1440, 64], [820, 64], [390, 0]]) { // sur un téléphone, la page commence en haut
+      await page.setViewportSize({ width: largeur, height: 800 });
+      await page.goto("/bibliotheque/");
+      expect(await hauteur(), `à ${largeur} px`).toBeLessThanOrEqual(attendue);
+      expect(await debut(), `à ${largeur} px : la bande touche l'en-tête`).toBeLessThanOrEqual(attendue);
+    }
+    // Il reste à l'écran, opaque, sauf si la page a sa propre bande collée : jamais deux.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    for (const [adresse, reste] of [["/aide/styles/", true], ["/bibliotheque/", false]]) {
+      await page.goto(adresse);
+      await page.evaluate(() => window.scrollTo(0, 600));
+      const entete = page.locator(".entete-site");
+      if (reste) await expect(entete).toBeInViewport({ ratio: 1 });
+      else await expect(entete).not.toBeInViewport();
+      expect(await entete.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+    }
+    await context.addCookies([{ name: "mode", value: "jeu", url: baseURL }]);
+    await page.setViewportSize({ width: 820, height: 1100 });
+    await page.goto("/bibliotheque/");
+    const liens = page.locator(".navigation-principale .navigation a:visible");
+    await expect(liens).toHaveText([/Formations/, /Morceaux/, /Setlists/, /Ajouter/]);
+    await expect(page.locator(".barre-bas")).toBeHidden();
+    const [navigation, outils] = [await page.locator(".navigation-principale").boundingBox(), await page.locator(".outils-entete").boundingBox()];
+    expect(outils.x - (navigation.x + navigation.width), "marge entre les rubriques et les boutons").toBeGreaterThanOrEqual(40);
+    // Accueil et Mon compte restent à un toucher : la marque et le menu du compte.
+    await expect(page.locator(".entete-site .marque")).toHaveAttribute("href", "/");
+    await page.locator(".compte-resume").click();
+    await expect(page.getByRole("link", { name: "Mon compte" }).filter({ visible: true })).toHaveCount(1);
+  });
+
+  test("téléphone : la barre du bas mène partout et ne couvre rien", async ({ page, context, baseURL }) => {
+    await connecter(page);
+    const barre = page.locator(".barre-bas");
+    const haut = async () => (await barre.boundingBox()).y;
+    for (const mode of ["administration", "jeu"]) {
+      await context.addCookies([{ name: "mode", value: mode, url: baseURL }]);
+      for (const [nom, adresse] of [["Accueil", "/"], ["Formations", "/formations/"], ["Setlists", "/setlists/"], ["Morceaux", "/bibliotheque/"], ["Plus", "/plus/"]]) {
+        await barre.getByRole("link", { name: nom }).click();
+        await page.waitForURL((url) => url.pathname === adresse);
+        await expect(barre.locator("[aria-current=page]")).toContainText(nom);
+        await expect(page.locator(".entete-site")).toBeHidden();
+        const cibles = await barre.locator("a").evaluateAll((liens) => liens.map((lien) => [lien.offsetWidth, lien.offsetHeight]));
+        for (const cible of cibles) expect(Math.min(...cible)).toBeGreaterThanOrEqual(44);
+        // Tout en bas, ce que la page a de dernier s'arrête au-dessus d'elle.
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const dernier = await page.evaluate(() => Math.max(...[...document.querySelectorAll("main, .pied-site")].map((e) => e.getBoundingClientRect().bottom)));
+        expect(dernier, adresse).toBeLessThanOrEqual(await haut());
+      }
+    }
+    // Petit écran : les cinq mots tiennent. Téléphone couché : elle est plus basse. Ordinateur, impression : pas de barre.
+    for (const taille of [{ width: 320, height: 568 }, { width: 667, height: 375 }]) {
+      await page.setViewportSize(taille);
+      const boites = await barre.locator("a").evaluateAll((liens) => liens.map((lien) => [lien.scrollWidth - lien.clientWidth, lien.offsetHeight]));
+      for (const [trop, hauteur] of boites) {
+        expect(trop, `${taille.width} px`).toBeLessThanOrEqual(0);
+        expect(hauteur, `${taille.width} px`).toBeGreaterThanOrEqual(44);
+      }
+    }
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.emulateMedia({ media: "print" });
+    await expect(barre).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect(barre).toBeHidden();
+    await expect(page.locator(".entete-site")).toBeVisible();
+  });
+
+  test("téléphone : pas de barre sur la connexion, ni par-dessus la validation d'un import", async ({ page }) => {
+    await page.goto("/comptes/connexion/");
+    await expect(page.locator(".barre-bas")).toHaveCount(0);
+    await connecter(page);
+    await page.goto("/import/");
+    await page.goto(await page.locator('main a[href^="/import/"]', { hasText: "Vérifier" }).first().getAttribute("href"));
+    await expect(page.locator(".barre-validation")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".barre-bas")).toBeHidden();
+    await page.locator(".fil").getByRole("link", { name: "Import" }).click(); // le chemin du retour
+    await page.waitForURL("**/import/");
+    await expect(page.locator(".barre-bas")).toBeVisible();
+  });
+
+  test("bibliothèque sur téléphone : les premiers morceaux se voient sans défiler, tout se touche du doigt", async ({ page }) => {
+    await connecter(page);
+    for (const [largeur, hauteur] of [[320, 568], [360, 640], [375, 667], [390, 844]]) {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      await page.goto("/bibliotheque/?mes_parties=1&favoris=&tri=recent");
+      const mesure = await debordement(page, largeur);
+      expect(mesure.largeur, `à ${largeur} px : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(largeur);
+      const entiers = await page.$$eval(".miniature", (liens) => {
+        const bas = document.querySelector(".barre-bas").getBoundingClientRect().top; // la barre flotte par-dessus la page
+        return liens.filter((lien) => lien.getBoundingClientRect().bottom <= bas).length;
+      });
+      expect(entiers, `morceaux entiers à l'écran, ${largeur} x ${hauteur}`).toBeGreaterThanOrEqual(6);
+      const petits = await page.$$eval(".bande-page summary, .bande-page button:not(.deroulant button), .bande-page input, .filtres-poses a", (cibles) =>
+        cibles.map((cible) => [cible.textContent.trim(), cible.offsetHeight, cible.offsetWidth]).filter(([, h, l]) => h < 44 || l < 44));
+      expect(petits, `cibles trop petites à ${largeur} px`).toEqual([]);
+    }
+    // En descendant, le titre s'en va et la recherche reste ; « Filtres » ramène le panneau à l'écran.
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect(page.locator("#recherche-q")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("h1")).not.toBeInViewport();
+    await page.getByRole("button", { name: /^Filtres/ }).click();
+    await expect(page.locator("select[name=formation]")).toBeInViewport({ ratio: 1 });
+    const [bas, haut] = await page.evaluate(() => [
+      document.querySelector(".bande-page").getBoundingClientRect().bottom, document.querySelector("label.filtre").getBoundingClientRect().top,
+    ]);
+    expect(haut, "le premier filtre n'est pas sous la bande").toBeGreaterThanOrEqual(bas);
+    if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/390_bibliotheque_filtres.png` });
   });
 
   test("ajouter un téléphone hors de la maison : un QR code, deux cadres, et la page dit quand il est relié", async ({ page, request }) => {

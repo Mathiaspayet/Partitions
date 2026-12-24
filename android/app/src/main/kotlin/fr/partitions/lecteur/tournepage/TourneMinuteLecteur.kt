@@ -1,11 +1,13 @@
 package fr.partitions.lecteur.tournepage
 
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,10 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +44,9 @@ import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.commun.SourceCommande
+import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.PanneauFlottant
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.modeles.Minutage
@@ -51,6 +56,8 @@ import fr.partitions.noyau.navigation.ModePage
 import fr.partitions.noyau.navigation.Navigation
 import fr.partitions.noyau.regles.Identifiants
 import fr.partitions.noyau.tournepage.TourneMinute
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -61,8 +68,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import kotlin.math.ceil
-import kotlin.math.max
 
 /*
  * Tourne-page minuté (T5, §12.7). Deux temps :
@@ -367,7 +372,7 @@ private fun BarreMinute(deroule: DeroulementMinute, horloge: () -> Long) {
             .height(if (eink) 8.dp else 4.dp)
             .testTag("barre-minute")
             .background(nuancier.ligne)
-            .then(if (eink) Modifier.border(nuancier.bordure / 2, MaterialTheme.colorScheme.outline) else Modifier),
+            .then(if (eink) Modifier.border(nuancier.bordure, MaterialTheme.colorScheme.outline) else Modifier),
     ) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(remplissage).background(if (eink) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary))
     }
@@ -375,12 +380,7 @@ private fun BarreMinute(deroule: DeroulementMinute, horloge: () -> Long) {
 
 @Composable
 private fun BandeauFilage(auBout: Boolean, surTerminer: () -> Unit, surAnnuler: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = if (estEink) 1f else 0.95f),
-        shape = MaterialTheme.shapes.medium,
-        border = androidx.compose.foundation.BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.padding(12.dp).widthIn(max = 560.dp).testTag("bandeau-filage"),
-    ) {
+    PanneauFlottant(Modifier.padding(12.dp).widthIn(max = 560.dp).testTag("bandeau-filage")) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)) {
             Text(stringResource(R.string.tournepage_filage_en_cours), style = MaterialTheme.typography.titleMedium)
             Text(
@@ -389,12 +389,8 @@ private fun BandeauFilage(auBout: Boolean, surTerminer: () -> Unit, surAnnuler: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = surAnnuler, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.tournepage_filage_annuler)) }
-                if (auBout) {
-                    TextButton(onClick = surTerminer, modifier = Modifier.heightIn(min = 48.dp).testTag("filage-terminer")) {
-                        Text(stringResource(R.string.tournepage_filage_terminer))
-                    }
-                }
+                BoutonTexte(stringResource(R.string.tournepage_filage_annuler), surAnnuler)
+                if (auBout) BoutonTexte(stringResource(R.string.tournepage_filage_terminer), surTerminer, Modifier.testTag("filage-terminer"))
             }
         }
     }
@@ -402,27 +398,23 @@ private fun BandeauFilage(auBout: Boolean, surTerminer: () -> Unit, surAnnuler: 
 
 @Composable
 private fun MessageMinute(texte: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.small,
-        border = androidx.compose.foundation.BorderStroke(LocalNuancier.current.bordure, LocalNuancier.current.ligne),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 560.dp).testTag("message-minute"),
-    ) {
-        Text(texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+    PanneauFlottant(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 560.dp).testTag("message-minute")) {
+        Text(texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     }
 }
 
 /** Un petit bouton discret posé sur la partition (fond papier légèrement transparent). */
 @Composable
 internal fun BoutonDiscret(texte: String, tag: String, actif: Boolean = true, surClic: () -> Unit) {
-    val nuancier = LocalNuancier.current
-    TextButton(
+    val n = LocalNuancier.current
+    val fond = MaterialTheme.colorScheme.surface.copy(alpha = if (estEink) 1f else 0.9f)
+    OutlinedButton(
         onClick = surClic,
         enabled = actif,
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .testTag(tag)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = if (estEink) 1f else 0.9f), MaterialTheme.shapes.small)
-            .border(nuancier.bordure, nuancier.ligne, MaterialTheme.shapes.small),
+        shape = LocalFormes.current.bouton,
+        border = BorderStroke(n.bordure, if (actif) n.cadre else n.ligne),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = fond, disabledContainerColor = fond, contentColor = MaterialTheme.colorScheme.onSurface),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
     ) { Text(texte, style = MaterialTheme.typography.labelLarge) }
 }

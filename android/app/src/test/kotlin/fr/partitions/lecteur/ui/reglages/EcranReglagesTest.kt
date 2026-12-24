@@ -6,33 +6,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.performClick
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.imports.NavigateurNote
+import fr.partitions.lecteur.reglages.Apparence
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.reglages.ReglagesAppareil
+import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.ui.navigation.RouteAide
-import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
+import fr.partitions.lecteur.ui.navigation.RouteAppairage
+import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
 import fr.partitions.lecteur.ui.navigation.RoutePremierLancement
-import fr.partitions.lecteur.ui.navigation.RouteReglagesPerimetre
-import fr.partitions.lecteur.ui.navigation.RouteReglagesScene
 import fr.partitions.lecteur.ui.navigation.RouteSujetAide
 import fr.partitions.noyau.modeles.Perimetres
+import fr.partitions.noyau.navigation.ModePage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,8 +44,8 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Les réglages sur la tablette classique (liste et rubrique côte à côte) et sur la liseuse (liste,
- * puis la rubrique en plein écran) : chaque rubrique photographiée, et les réglages bien écrits.
+ * Les réglages sur la tablette classique (liste et rubrique côte à côte) et sur la liseuse (la liste, puis chaque rubrique dans
+ * son écran) : chaque rubrique photographiée, et les réglages bien écrits.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -89,78 +90,128 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
         return conteneur.reglagesActuels.value
     }
 
+    /** La rubrique ouverte à la place de la liste (sur la liseuse ; à côté d'elle sur la tablette). */
+    private var ouverte by mutableStateOf<Rubrique?>(null)
+
     private fun afficherReglages() {
         DonneesEssai.remplir(conteneur)
         capture.afficher {
-            if (visible) CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) { EcranReglages(navigateur) }
+            if (visible) {
+                CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) {
+                    ouverte?.let { EcranRubrique(it, navigateur) } ?: PageRubriques(navigateur)
+                }
+            }
         }
     }
 
-    /** Ouvre une rubrique depuis la liste (sur la tablette classique, la liste reste à gauche). */
+    /** Ouvre une rubrique depuis la liste : à côté sur la tablette, dans son propre écran sur la liseuse. */
     private fun ouvrir(rubrique: Rubrique) {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("rangee:SYNCHRONISATION").fetchSemanticsNodes().isNotEmpty() }
         // Par l'action de clic (pas un toucher) : pas d'onde de toucher dessinée par Android, dont la
         // durée ne suit pas l'horloge du test et rendrait les captures changeantes.
-        compose.onNodeWithText(rubrique.titre).performSemanticsAction(SemanticsActions.OnClick)
+        if (compose.onAllNodesWithTag("rangee:${rubrique.name}").fetchSemanticsNodes().isEmpty()) compose.onNodeWithText("Suivante").performClick()
+        compose.onNodeWithTag("rangee:${rubrique.name}").performSemanticsAction(SemanticsActions.OnClick)
+        if (liseuse) {
+            compose.waitForIdle()
+            assertEquals(listOf(rubrique.route), navigateur.routes)
+            navigateur.routes.clear()
+            ouverte = rubrique
+        }
         compose.onNodeWithTag("rubrique:${rubrique.titre}").assertIsDisplayed()
     }
 
+    /** Un choix dans un menu : on l'ouvre par sa description, puis on touche l'option. */
+    private fun choisirDansMenu(menu: String, option: String) {
+        compose.onNode(hasContentDescription(menu, substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithTag(option).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private fun toucher(tag: String) = compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+
     @Test
-    fun `affichage, et le choix du type d'ecran est enregistre`() {
+    fun `la liste dit la valeur de chaque rubrique`() {
         afficherReglages()
-        compose.onNodeWithTag("ecran:Réglages").assertIsDisplayed()
+        // Une ligne par rubrique, avec sa valeur actuelle.
+        attendre("Une page à la fois")
+        attendre("Doigt et stylet")
+        attendre("Toucher seulement")
+        capture.photographier("reglages-liste")
+        if (liseuse) compose.onNodeWithText("Suivante").performClick()
+        attendre("12,5 Go libres")
+        attendre("Mes parties", sousChaine = true)
+        if (liseuse) capture.photographier("reglages-liste-2")
+        toucher("rangee:AIDE")
+        assertEquals(listOf<Any>(RouteAide), navigateur.routes)
+    }
+
+    @Test
+    fun lecture() {
+        afficherReglages()
+        // Sur la tablette, elle est ouverte d'emblée à droite de la liste.
+        if (liseuse) ouvrir(Rubrique.LECTURE) else compose.waitUntil(5_000) { compose.onAllNodesWithTag("rubrique:Lecture").fetchSemanticsNodes().isNotEmpty() }
+        choisirDansMenu("Pages", "mode:deux_pages")
+        reglages { it.modePage.type == ModePage.DEUX_PAGES }
+        // « Tourner » n'existe qu'avec deux pages.
+        compose.onNodeWithText("Deux pages").performSemanticsAction(SemanticsActions.OnClick)
+        reglages { it.modePage.avance == 2 }
+        capture.photographier("reglages-lecture")
         if (liseuse) {
-            // Sur la liseuse, d'abord la liste des rubriques, chacune avec son résumé.
-            compose.onNodeWithText("Liseuse e-ink · thème original · une page à la fois").assertIsDisplayed()
-            capture.photographier("reglages-liste")
-            ouvrir(Rubrique.AFFICHAGE)
+            compose.onNodeWithContentDescription("Augmenter : Nettoyer l'écran").performClick()
+            val avant = ReglagesAppareil().nettoyageEinkPages
+            reglages { it.nettoyageEinkPages == avant + 1 }
         } else {
-            // Sur la tablette, la rubrique Affichage est ouverte d'emblée à droite de la liste.
-            compose.onNodeWithTag("rubrique:Affichage").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Sépia").performSemanticsAction(SemanticsActions.OnClick)
+            reglages { it.themeLecture == ThemeLecture.SEPIA }
         }
-        capture.photographier("reglages-affichage")
-        compose.onNodeWithText(if (liseuse) "Tablette classique" else "Liseuse à encre électronique (e-ink)").performClick()
+    }
+
+    @Test
+    fun `apparence, et le choix du type d'ecran est enregistre`() {
+        afficherReglages()
+        ouvrir(Rubrique.APPARENCE)
+        capture.photographier("reglages-apparence")
+        if (liseuse) {
+            compose.onAllNodesWithText("Couleurs").assertCountEquals(0) // une liseuse n'a pas de version sombre
+        } else {
+            compose.onNode(hasContentDescription("Couleurs", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            compose.onNodeWithText("Sombre").performSemanticsAction(SemanticsActions.OnClick)
+            reglages { it.apparence == Apparence.SOMBRE }
+        }
+        toucher(if (liseuse) "profil:classique" else "profil:eink")
         val attendu = if (liseuse) ProfilEcran.CLASSIQUE else ProfilEcran.EINK
         val r = reglages { it.profilEcran == attendu }
         assertTrue("le choix est marqué comme fait par la personne", r.profilEcranChoisi)
-        if (liseuse) {
-            // Retour à la liste, pas à l'écran précédent.
-            compose.onNodeWithContentDescription("Retour").performClick()
-            attendre("Mode scène")
-            assertEquals(0, navigateur.retours)
-        }
     }
 
     @Test
     fun `tourne-page`() {
         afficherReglages()
         ouvrir(Rubrique.TOURNE_PAGE)
-        // Les vraies sections du module tourne-page, dans la rubrique même (plus d'écran provisoire).
-        attendre("Pédale Bluetooth et boutons de page")
+        attendre("Pas encore apprise")
         capture.photographier("reglages-tournepage")
-        // L'apprentissage pas à pas s'ouvre à la place de la section, sans changer d'écran.
+        // L'apprentissage pas à pas s'ouvre à la place de la rubrique, sans changer d'écran.
         compose.onNodeWithText("Apprendre pas à pas").performClick()
         attendre("Apprendre la pédale")
         assertTrue(navigateur.routes.isEmpty())
         capture.photographier("reglages-tournepage-assistant")
-        // « Plus tard » ramène à la section (rien n'est appris).
-        compose.onNodeWithText("Plus tard").performClick()
+        // Passer les deux étapes, puis terminer, ramène à la rubrique (rien n'est appris).
+        repeat(2) { compose.onNodeWithText("Passer").performClick() }
+        attendre("Aucune touche apprise")
+        compose.onNodeWithText("Terminer").performClick()
         attendre("Apprendre pas à pas")
-        // Les boutons de volume (une section par page sur la liseuse ; plus bas sur la tablette).
+        // Les boutons de volume : troisième page sur la liseuse, plus bas sur la tablette.
         if (liseuse) {
-            // Une carte par page : touches, délai anti-rebond, essai, puis les boutons de volume.
-            repeat(3) {
-                assertTrue(compose.onAllNodesWithText("Tourner les pages avec les boutons de volume").fetchSemanticsNodes().isEmpty())
+            repeat(2) {
+                compose.onAllNodesWithTag("reglage-volume").assertCountEquals(0)
                 // Le bouton de page (la carte d'essai montre aussi « Suivante »).
                 compose.onNode(hasText("Suivante") and hasClickAction()).performClick()
             }
-        } else {
-            // La liste des blocs, retrouvée par son identifiant : la carte qui sert à la reconnaître sort
-            // de la composition en défilant.
-            val liste = compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("Pédale Bluetooth et boutons de page"))).fetchSemanticsNode().id
-            compose.onNode(SemanticsMatcher("liste du tourne-page") { it.id == liste }).performScrollToNode(hasText("Tourner les pages avec les boutons de volume"))
+            capture.photographier("reglages-tournepage-3")
         }
-        attendre("Tourner les pages avec les boutons de volume")
-        compose.onNodeWithText("Tourner les pages avec les boutons de volume").performClick()
+        toucher("reglage-volume")
         reglages { it.pedale.volume }
     }
 
@@ -168,31 +219,30 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
     fun `annotations`() {
         afficherReglages()
         ouvrir(Rubrique.ANNOTATIONS)
+        attendre("Annotations de l'autre compte")
         capture.photographier("reglages-annotations")
         compose.onNodeWithText("Stylet seulement").performClick()
         reglages { it.styletSeulement }
     }
 
     @Test
-    fun `le mode scene ouvre l'ecran du module scene`() {
+    fun `mode scene`() {
         afficherReglages()
-        compose.onNodeWithText("Mode scène").performClick()
-        assertEquals(listOf<Any>(RouteReglagesScene), navigateur.routes)
+        ouvrir(Rubrique.SCENE)
+        toucher("reglage-epinglage")
+        reglages { it.epinglageEnScene }
     }
 
     @Test
     fun `synchronisation`() {
         afficherReglages()
         ouvrir(Rubrique.SYNCHRONISATION)
-        attendre("Dernière synchronisation aujourd'hui", sousChaine = true)
+        attendre("Aujourd'hui à ", sousChaine = true)
         capture.photographier("reglages-synchronisation")
-        if (capture.profil == ProfilsCapture.LISEUSE) compose.onNodeWithText("Suivante").performClick()
-        compose.onNodeWithText("Télécharger aussi en 4G et 5G").performClick()
+        toucher("etat:mobile")
         reglages { !it.telechargerEnMobile }
-        if (capture.profil == ProfilsCapture.LISEUSE) compose.onNodeWithText("Précédente").performClick()
-        compose.onNodeWithText("Choisir les partitions gardées").performClick()
-        compose.onNodeWithText("État de la synchronisation").performClick()
-        assertEquals(listOf<Any>(RouteReglagesPerimetre, RouteEtatSynchro), navigateur.routes)
+        toucher("etat:relier")
+        assertEquals(listOf<Any>(RouteAppairage()), navigateur.routes)
         // L'aide de la rubrique.
         compose.onNodeWithContentDescription("Aide").performClick()
         assertEquals(RouteSujetAide("tablettes"), navigateur.routes.last())
@@ -202,27 +252,26 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
     fun `tablette, liberer de la place`() {
         afficherReglages()
         ouvrir(Rubrique.TABLETTE)
-        attendre("L'appli occupe", sousChaine = true)
-        compose.onNodeWithText("Libérer de la place…").performClick()
+        attendre("12,5 Go libres", sousChaine = true)
+        compose.onNodeWithText("Libérer de la place").performClick()
         attendre("Rien à retirer : tout ce qui est sur la tablette sert encore.")
         capture.photographier("reglages-tablette")
         compose.onNodeWithText("Fermer").performClick()
-        attendre("Libérer de la place…")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Rien à retirer", substring = true).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Libérer de la place").assertIsDisplayed()
     }
 
     @Test
     fun `tablette, effacer les donnees apres avoir dit ce qui sera perdu`() {
         afficherReglages()
         ouvrir(Rubrique.TABLETTE)
-        attendre("L'appli occupe", sousChaine = true)
-        if (liseuse) compose.onNodeWithText("Suivante").performClick()
-        compose.onNodeWithText("Effacer les données…").performClick()
+        compose.onNodeWithText("Effacer la tablette").performClick()
         attendre("1 partition reçue n'a pas encore été envoyée au NAS : elle sera perdue.", sousChaine = true)
         capture.photographier("reglages-effacer")
         // « Annuler » ne touche à rien.
         compose.onNodeWithText("Annuler").performClick()
         assertTrue(conteneur.base.envois().tous().isNotEmpty())
-        compose.onNodeWithText("Effacer les données…").performClick()
+        compose.onNodeWithText("Effacer la tablette").performClick()
         attendre("Tout effacer")
         compose.onNodeWithText("Tout effacer").performClick()
         compose.waitUntil(5_000) { navigateur.routes.isNotEmpty() }
@@ -237,20 +286,19 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
         ouvrir(Rubrique.A_PROPOS)
         compose.onNodeWithText("Version essai (1)").assertIsDisplayed()
         capture.photographier("reglages-apropos")
-        compose.onNodeWithText("Aide").performClick()
-        assertEquals(listOf<Any>(RouteAide), navigateur.routes)
+        compose.onNodeWithText("Mise à jour").performClick()
+        assertEquals(listOf<Any>(RouteMiseAJour), navigateur.routes)
     }
 
     @Test
     fun `partitions gardees sur la tablette`() {
         DonneesEssai.remplir(conteneur)
-        capture.afficher {
-            if (visible) CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) { EcranReglagesPerimetre(navigateur) }
-        }
-        compose.onNodeWithTag("ecran:Partitions gardées sur la tablette").assertIsDisplayed()
+        ouverte = Rubrique.PERIMETRE
+        afficherReglages()
+        compose.onNodeWithTag("ecran:Partitions gardées").assertIsDisplayed()
         attendre("4 partitions", sousChaine = true)
         capture.photographier("reglages-perimetre")
-        compose.onNodeWithText("Toute la bibliothèque").performClick()
+        choisirDansMenu("Partitions gardées", "perimetre:${Perimetres.TOUT}")
         reglages { it.perimetre == Perimetres.TOUT }
         compose.onNodeWithContentDescription("Retour").performClick()
         assertEquals(1, navigateur.retours)
@@ -258,26 +306,14 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
 
     @Test
     fun `l'autre compte, les autres comptes, ou personne`() {
-        DonneesEssai.remplir(conteneur)
-        capture.afficher {
-            if (visible) CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) { EcranReglagesPerimetre(navigateur) }
-        }
-        attendre("Garder aussi les parties de l'autre compte")
+        ouverte = Rubrique.PERIMETRE
+        afficherReglages()
+        attendre("Parties de l'autre compte")
         DonneesEssai.compte(conteneur, "noa", "Noa")
-        attendre("Garder aussi les parties des autres comptes")
+        attendre("Parties des autres comptes")
         // Plus personne ne partage avec ce compte : la question ne se pose plus.
         DonneesEssai.retirerCompte(conteneur, "noa")
         DonneesEssai.retirerCompte(conteneur, "sacha")
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Garder aussi les parties", substring = true).fetchSemanticsNodes().isEmpty() }
-    }
-
-    @Test
-    fun `affichage en ecran a part`() {
-        capture.afficher {
-            if (visible) CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) { EcranReglagesAffichage(navigateur) }
-        }
-        compose.onNodeWithTag("ecran:Affichage").assertIsDisplayed()
-        compose.onNodeWithText("Sépia").performClick()
-        reglages { it.themeLecture.name == "SEPIA" }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Parties de", substring = true).fetchSemanticsNodes().isEmpty() }
     }
 }

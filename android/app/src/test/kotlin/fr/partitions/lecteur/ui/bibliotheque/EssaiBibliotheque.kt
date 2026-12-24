@@ -78,20 +78,22 @@ class SynchroEssai(injoignable: Boolean = false, private val reponse: Boolean = 
 /** Données d'essai en plus de DonneesEssai, pour les écrans de la bibliothèque. */
 object EssaiBibliotheque {
     /**
-     * Les miniatures des PDF d'essai (filesDir/miniatures/<sha256>.jpg), faites à partir des rendus
-     * de référence de contrats/pdf/rendus, comme la synchro les télécharge.
+     * Les miniatures des PDF d'essai (filesDir/miniatures/<sha256>-titre.jpg), faites à partir des rendus de référence
+     * de contrats/pdf/rendus : 560 × 728, le haut de la page, blanc dessous si elle est trop courte, comme sur le NAS.
      */
     fun miniatures(conteneur: Conteneur) {
         for ((nom, sha) in DonneesEssai.PDF) {
             val png = File(Contrats.dossier, "pdf/rendus/${nom.removeSuffix(".pdf")}-p0.png")
             val image = ImageIO.read(png) ?: continue
-            val largeur = 120
+            val largeur = 560
             val hauteur = image.height * largeur / image.width
-            val petite = BufferedImage(largeur, hauteur, BufferedImage.TYPE_INT_RGB)
+            val petite = BufferedImage(largeur, 728, BufferedImage.TYPE_INT_RGB)
             val g = petite.createGraphics()
+            g.color = java.awt.Color.WHITE
+            g.fillRect(0, 0, largeur, 728)
             g.drawImage(image.getScaledInstance(largeur, hauteur, java.awt.Image.SCALE_SMOOTH), 0, 0, null)
             g.dispose()
-            val fichier = conteneur.dossiers.miniature(sha)
+            val fichier = conteneur.dossiers.miniatureTitre(sha)
             fichier.parentFile?.mkdirs()
             ImageIO.write(petite, "jpg", fichier)
         }
@@ -179,6 +181,52 @@ object EssaiBibliotheque {
             val favori = oeuvreSax("carmen")
             ecrire(TypesObjet.FAVORI, Identifiants.favori(CAMILLE, favori), CAMILLE) { put("utilisateur", CAMILLE); put("oeuvre", favori) }
         }
+    }
+
+    /** « Fanfare d'essai » : chaque morceau n'y a qu'une partie, la clarinette de Camille. */
+    val FANFARE = uuid("ensemble:fanfare")
+
+    fun oeuvreFanfare(n: Int) = uuid("oeuvre:fanfare:$n")
+
+    fun partieFanfare(n: Int) = uuid("partie:fanfare:$n")
+
+    /**
+     * Une formation où il n'y a rien à choisir : [nombre] morceaux d'une seule partie, dont les [archives] derniers
+     * archivés. Le deuxième est un favori ; le troisième n'est pas encore sur l'appareil ; Camille ne joue pas le quatrième.
+     */
+    fun fanfare(conteneur: Conteneur, nombre: Int = 38, archives: Int = 4) {
+        val depot = conteneur.depot
+        val sha = DonneesEssai.PDF.getValue("partie-essai.pdf")
+        var revision = 8000L
+        fun ecrire(type: String, uuid: String, auteur: String? = null, bloc: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) {
+            val donnees = buildJsonObject(bloc)
+            depot.ecrire(LigneLocale(type, uuid, donnees, revisionBase = ++revision, donneesBase = donnees, auteur = auteur))
+        }
+        depot.transaction {
+            ecrire(TypesObjet.ENSEMBLE, FANFARE) { put("nom", "La Fanfare d'essai"); put("type", "harmonie"); put("couleur", "#17676B"); put("archive", false) }
+            ecrire(TypesObjet.PUPITRE, uuid("pupitre:camille-fanfare")) {
+                put("ensemble", FANFARE); put("utilisateur", CAMILLE); put("instrument", uuid("instrument:clarinette"))
+                put("transposition", "sib"); put("cle", "sol"); put("pupitre", ""); put("principal", true)
+            }
+            for (i in 0 until nombre) {
+                val (titre, compositeur) = TITRES[i]
+                val o = oeuvreFanfare(i)
+                ecrire(TypesObjet.OEUVRE, o) { put("titre", titre); put("compositeur", if (i == 5) "" else compositeur); put("arrangeur", "") }
+                ecrire(TypesObjet.REPERTOIRE, uuid("repertoire:fanfare:$i")) { put("ensemble", FANFARE); put("oeuvre", o); put("statut", "actuel") }
+                ecrire(TypesObjet.PARTIE, partieFanfare(i)) {
+                    put("oeuvre", o); put("type", "partie"); put("instrument", uuid("instrument:clarinette"))
+                    put("transposition", "sib"); put("cle", "sol"); put("pupitre", ""); put("tonalite", ""); put("libelle", "Clarinette"); put("ordre", 0)
+                    put("pages", JsonArray(emptyList())); put("ordre_lecture", JsonNull); put("rognage_independant", false)
+                    put("remplacee_par", JsonNull); put("notes", "")
+                    put("fichier", buildJsonObject { put("sha256", if (i == 2) "0".repeat(64) else sha); put("taille", 1000); put("nb_pages", 3) })
+                }
+                if (i >= nombre - archives) {
+                    ecrire(TypesObjet.MORCEAU_ARCHIVE, Identifiants.morceauArchive(CAMILLE, FANFARE, o), CAMILLE) { put("utilisateur", CAMILLE); put("ensemble", FANFARE); put("oeuvre", o) }
+                }
+            }
+            ecrire(TypesObjet.FAVORI, Identifiants.favori(CAMILLE, oeuvreFanfare(1)), CAMILLE) { put("utilisateur", CAMILLE); put("oeuvre", oeuvreFanfare(1)) }
+        }
+        runBlocking { conteneur.ecritures.choisirPartie(oeuvreFanfare(3), FANFARE, null) }
     }
 
     /** Dix-huit morceaux de plus dans la formation de [saxophones], dont les six derniers archivés : plusieurs pages de chaque. */

@@ -168,6 +168,8 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Les pages HTML seulement, jamais un PDF ni l'API des tablettes.
+    "web.compression.CompressionPagesMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -219,9 +221,13 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
-# Les fichiers statiques sont servis aussi sans « collectstatic » (développement, tests e2e).
-WHITENOISE_USE_FINDERS = True
+# Dans l'image, « collectstatic » les a rassemblés et compressés dans staticfiles/ : ils viennent de là, et de là seulement
+# (avec les « finders », WhiteNoise servirait les originaux, jamais les .gz). Sans ce dossier (développement, tests, e2e),
+# ils viennent des applications.
+WHITENOISE_USE_FINDERS = MODE_DEVELOPPEMENT or not STATIC_ROOT.is_dir()
 WHITENOISE_AUTOREFRESH = DEBUG
+# La police du site : gardée par le navigateur, elle est là dès le premier trait (une autre version = un autre nom de fichier).
+WHITENOISE_IMMUTABLE_FILE_TEST = r"/web/polices/"
 if MODE_DEVELOPPEMENT:
     # En développement, « collectstatic » n'a pas été lancé : les fichiers viennent des applications
     # (WHITENOISE_USE_FINDERS). L'avertissement de WhiteNoise sur staticfiles/ est alors sans objet.

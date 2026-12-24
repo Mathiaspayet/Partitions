@@ -4,10 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.LocalConteneur
@@ -33,6 +32,7 @@ import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.noyau.tournepage.ActionPedale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +51,7 @@ fun libelleAction(action: ActionLecture): String = when (action) {
     ActionLecture.RETOUR -> ActionPedale.RETOUR.libelle
 }
 
-private val AUCUN_APPRENTISSAGE: StateFlow<EtatApprentissage?> = MutableStateFlow(null)
+internal val AUCUN_APPRENTISSAGE: StateFlow<EtatApprentissage?> = MutableStateFlow(null)
 
 /**
  * Apprentissage de la pédale pas à pas (T2), PASSABLE : utilisé par le premier lancement (§12.11) et
@@ -105,38 +105,27 @@ fun AssistantPedale(
         }
     }
 
-    Column(
-        modifier.fillMaxWidth().widthIn(max = 720.dp).testTag("assistant-pedale"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(stringResource(R.string.tournepage_assistant_titre), style = MaterialTheme.typography.headlineSmall)
-        // Rappel de ce qui est déjà appris pendant l'assistant.
+    Column(modifier.fillMaxWidth().testTag("assistant-pedale"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.tournepage_assistant_titre), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        // Ce qui est déjà appris pendant l'assistant.
         for ((action, code) in apprises.entries.sortedBy { it.key.ordinal }.map { it.key to it.value }) {
             Text(
                 stringResource(R.string.tournepage_assistant_retenue, action.libelle, NomsTouches.nom(code)),
-                style = MaterialTheme.typography.bodyLarge,
-                color = LocalNuancier.current.succes,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyLarge, color = LocalNuancier.current.succes, fontWeight = Graisses.FORT,
             )
         }
         val action = enAttente
         if (action != null) {
-            if (etape != null) {
-                Text(
-                    stringResource(R.string.tournepage_assistant_etape, if (action == ActionPedale.SUIVANTE) 1 else 2),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (etape != null) {
+                    Text(
+                        stringResource(R.string.tournepage_assistant_etape, if (action == ActionPedale.SUIVANTE) 1 else 2),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(action.libelle, style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.tournepage_assistant_consigne), style = MaterialTheme.typography.bodyLarge)
             }
-            Text(action.libelle, style = MaterialTheme.typography.titleLarge)
-            Text(
-                when (action) {
-                    ActionPedale.SUIVANTE -> stringResource(R.string.tournepage_assistant_suivante)
-                    ActionPedale.PRECEDENTE -> stringResource(R.string.tournepage_assistant_precedente)
-                    else -> stringResource(R.string.tournepage_assistant_autre, action.libelle)
-                },
-                style = MaterialTheme.typography.bodyLarge,
-            )
             val refusee = apprentissage?.refusee
             val autre = refusee?.let { code -> apprises.entries.firstOrNull { it.value == code && it.key != action }?.key }
             Text(
@@ -149,7 +138,7 @@ fun AssistantPedale(
                 color = if (refusee != null) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("assistant-attente"),
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (etape != null) {
                     BoutonSecondaire(stringResource(R.string.tournepage_assistant_passer_etape), {
                         etape = if (etape == ActionPedale.SUIVANTE) ActionPedale.PRECEDENTE else null
@@ -159,41 +148,33 @@ fun AssistantPedale(
                     BoutonSecondaire(stringResource(R.string.tournepage_assistant_annuler), { enPlus = null })
                 }
             }
-            Text(stringResource(R.string.tournepage_assistant_aide), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            // Bilan.
+            // Bilan : l'essai, puis les touches en plus.
             val suivantes = reglages.pedale.affectations.filterValues { it == ActionPedale.SUIVANTE }
-            Text(
-                stringResource(if (apprises.isEmpty() && suivantes.isEmpty()) R.string.tournepage_assistant_rien else R.string.tournepage_assistant_pret),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(stringResource(R.string.tournepage_assistant_autres), style = MaterialTheme.typography.bodyLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val rien = apprises.isEmpty() && suivantes.isEmpty()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(if (rien) R.string.tournepage_assistant_rien else R.string.tournepage_assistant_pret), style = MaterialTheme.typography.headlineSmall)
+                Text(texteEssai(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("essai-pedale"))
+            }
+            Text(stringResource(R.string.tournepage_assistant_autres), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (a in listOf(ActionPedale.MORCEAU_SUIVANT, ActionPedale.MORCEAU_PRECEDENT, ActionPedale.RETOUR)) {
                     BoutonSecondaire(a.libelle, { enPlus = a })
                 }
             }
-            EssaiPedale()
             BoutonPrincipal(texteTerminer, surTermine, Modifier.padding(top = 8.dp))
         }
     }
 }
 
 /**
- * Zone d'essai : tant qu'elle est affichée, elle écoute le bus comme le ferait le lecteur et affiche
- * l'action reçue (« Reçu : Page suivante »).
+ * L'essai de la pédale : tant que ce texte est affiché, il écoute le bus comme le ferait le lecteur, et dit l'action reçue
+ * (« Reçu : Page suivante »).
  */
 @Composable
-fun EssaiPedale(modifier: Modifier = Modifier) {
+internal fun texteEssai(): String {
     val conteneur = LocalConteneur.current
     var recue by remember { mutableStateOf<CommandeLecture?>(null) }
     LaunchedEffect(conteneur) { conteneur.bus.commandes.collect { recue = it } }
-    CarteReglages(stringResource(R.string.tournepage_essai_titre), modifier.testTag("essai-pedale")) {
-        val c = recue
-        Text(
-            if (c == null) stringResource(R.string.tournepage_essai_attente) else stringResource(R.string.tournepage_essai_recu, libelleAction(c.action)),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (c != null) FontWeight.SemiBold else null,
-        )
-    }
+    return recue?.let { stringResource(R.string.tournepage_essai_recu, libelleAction(it.action)) } ?: stringResource(R.string.tournepage_essai_attente)
 }

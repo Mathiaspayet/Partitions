@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Étoile pleine : œuvre favorite (module bibliothèque). -->
+<!-- Étoile pleine : morceau favori (module bibliothèque). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FF000000"
-        android:pathData="M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z" />
+    <path android:fillColor="#FF000000" android:strokeColor="#FF000000" android:strokeWidth="1.2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12 3.9c.35 0 .66.2.82.52l1.98 4.02 4.44.65c.75.11 1.05 1.03.51 1.56l-3.21 3.13.76 4.42c.13.75-.66 1.32-1.33.97L12 17.08l-3.97 2.09c-.67.35-1.46-.22-1.33-.97l.76-4.42-3.21-3.13c-.54-.53-.24-1.45.51-1.56l4.44-.65 1.98-4.02c.16-.32.47-.52.82-.52z" />
 </vector>

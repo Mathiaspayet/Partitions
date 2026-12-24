@@ -1,23 +1,12 @@
 package fr.partitions.lecteur.maj
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -30,8 +19,14 @@ import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
+import fr.partitions.lecteur.ui.composants.CarteMessage
+import fr.partitions.lecteur.ui.composants.CartePage
+import fr.partitions.lecteur.ui.composants.ENTRE_CARTES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
+import fr.partitions.lecteur.ui.composants.PageCartes
+import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import kotlinx.coroutines.launch
 
@@ -100,41 +95,29 @@ fun ContenuMiseAJour(
 ) {
     val titre = stringResource(R.string.maj_titre)
     EcranAvecBarre(titre = titre, retour = surRetour, modifier = Modifier.testTag("ecran:$titre")) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.maj_installee, versionInstallee, codeInstalle), style = MaterialTheme.typography.bodyLarge)
-                when {
-                    enScene -> BandeauInfo(MiseAJour.TEXTE_SCENE, ton = TonBandeau.INFO)
-                    version != null -> {
-                        Text(stringResource(R.string.maj_prete, version.versionNom), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.maj_explication), style = MaterialTheme.typography.bodyLarge)
-                        BoutonPrincipal(
-                            stringResource(if (enCours) R.string.maj_envoi_en_cours else R.string.maj_installer),
-                            surInstaller,
-                            actif = !enCours,
-                        )
-                    }
-                    enAttente != null -> {
-                        Text(stringResource(R.string.maj_attente_wifi, enAttente.versionNom), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.maj_attente_wifi_explication, Formats.taille(enAttente.taille)), style = MaterialTheme.typography.bodyLarge)
-                        BoutonSecondaire(
-                            stringResource(if (enCours) R.string.maj_telechargement else R.string.maj_telecharger),
-                            surTelecharger,
-                            actif = !enCours,
-                        )
-                    }
-                    else -> {
-                        Text(stringResource(R.string.maj_a_jour), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.maj_a_jour_explication), style = MaterialTheme.typography.bodyLarge)
-                        if (verifie) BandeauInfo(stringResource(R.string.maj_rien_de_neuf), ton = TonBandeau.INFO)
-                        BoutonSecondaire(
-                            stringResource(if (enCours) R.string.maj_verification else R.string.maj_verifier),
-                            surVerifier,
-                            actif = !enCours,
-                        )
-                    }
+        PageCartes {
+            when {
+                enScene -> CarteMessage(stringResource(R.string.maj_plus_tard), icone = R.drawable.ic_projecteur, texte = MiseAJour.TEXTE_SCENE)
+                version != null -> CarteMessage(stringResource(R.string.maj_prete, version.versionNom), icone = R.drawable.accueil_recues, texte = stringResource(R.string.maj_explication)) {
+                    BoutonPrincipal(stringResource(if (enCours) R.string.maj_envoi_en_cours else R.string.maj_installer), surInstaller, Modifier.padding(top = 6.dp), actif = !enCours)
                 }
-                if (message != null && !enScene) BandeauInfo(message, ton = TonBandeau.ATTENTION)
+                enAttente != null -> CarteMessage(
+                    stringResource(R.string.maj_attente_wifi, enAttente.versionNom), icone = R.drawable.ic_reseau,
+                    texte = stringResource(R.string.maj_attente_wifi_explication, Formats.taille(enAttente.taille)),
+                ) {
+                    BoutonSecondaire(stringResource(if (enCours) R.string.maj_telechargement else R.string.maj_telecharger), surTelecharger, Modifier.padding(top = 6.dp), actif = !enCours)
+                }
+                else -> CarteMessage(
+                    stringResource(R.string.maj_a_jour), icone = R.drawable.accueil_coche, texte = if (verifie) stringResource(R.string.maj_rien_de_neuf) else null,
+                ) {
+                    BoutonSecondaire(stringResource(if (enCours) R.string.maj_verification else R.string.maj_verifier), surVerifier, Modifier.padding(top = 6.dp), actif = !enCours)
+                }
+            }
+            if (message != null && !enScene) {
+                BandeauInfo(message, Modifier.padding(horizontal = margeCartes).padding(top = ENTRE_CARTES), ton = TonBandeau.ATTENTION)
+            }
+            CartePage(Modifier.padding(top = ENTRE_CARTES)) {
+                Rangee(stringResource(R.string.maj_installee), icone = R.drawable.ic_info, valeur = stringResource(R.string.maj_installee_valeur, versionInstallee, codeInstalle))
             }
         }
     }

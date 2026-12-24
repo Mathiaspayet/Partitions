@@ -1,29 +1,22 @@
-{# Contenu de #repertoire (detail.html) : les morceaux d'une formation, rechargés seuls par htmx après « Archiver » ou l'étoile. #}
+{# Contenu de #repertoire (detail.html) : les morceaux d'une formation, rechargés seuls par htmx après « Archiver » ou un favori. #}
 {% url 'web:ensemble' ensemble.uuid as adresse_formation %}
   {% if nb_repertoire %}
-  <div class="barre-morceaux">
-    <form method="get" class="choix-instruments">
-      <label for="choix-instruments">Parties affichées</label>
-      <select id="choix-instruments" name="instruments" onchange="this.form.submit()">
-        {% for valeur, libelle in morceaux.options %}<option value="{{ valeur }}"{% if valeur == morceaux.choix %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
-      </select>
-      <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-    </form>
-    {% if morceaux.archives %}<a class="bouton discret" href="#archives">{{ morceaux.archives|length }} archivé{{ morceaux.archives|length|pluralize }}{% icone "chevron_bas" 16 %}</a>{% endif %}
-  </div>
-  <h2 class="titre-morceaux">En cours ({{ morceaux.en_cours|length }})</h2>
+  <h2 class="visuellement-cache">Morceaux en cours</h2>
   {% if morceaux.en_cours %}
-  <ul class="liste morceaux">{% for m in morceaux.en_cours %}{% include "web/formations/_morceau.html" %}{% endfor %}</ul>
-  {% else %}<p class="discret">Vous avez archivé tous les morceaux de cette formation.</p>{% endif %}
-  {% if morceaux.archives %}
-  <div class="separation-archives" id="archives">
-    <h2 class="titre-morceaux">Archivés ({{ morceaux.archives|length }})</h2>
-    <p class="discret sans-marge">Pour vous seulement : les autres musiciens ne voient aucun changement.</p>
+  <ul class="morceaux en-{{ affichage }}{% if morceaux.plusieurs %} a-parties{% endif %}{% if morceaux.peu %} peu{% endif %}" style="--colonnes: {{ morceaux.colonnes.etroit }}; --colonnes-large: {{ morceaux.colonnes.large }}">{% for m in morceaux.en_cours %}{% include "web/formations/_morceau.html" %}{% endfor %}</ul>
+  {% else %}<p class="discret tout-archive">Vous avez archivé tous les morceaux de cette formation.</p>{% endif %}
+  <div class="aucun-morceau"{% if not morceaux.aucun %} hidden{% endif %}>
+    <p><strong>Aucun morceau «&nbsp;<span data-demande>{{ demande }}</span>&nbsp;»</strong> dans {{ ensemble.nom }}.</p>
+    <a class="bouton secondaire" href="{% url 'web:bibliotheque' %}?q={{ demande|urlencode }}">Chercher dans toute la bibliothèque</a>
   </div>
-  <ul class="liste morceaux archives">{% for m in morceaux.archives %}{% include "web/formations/_morceau.html" %}{% endfor %}</ul>
+  {% if morceaux.archives %}
+  <section class="morceaux-archives" aria-labelledby="archives"{% if not morceaux.nb_archives %} hidden{% endif %}>
+    <h2 class="titre-archives" id="archives">Archivés <span data-nombre>{{ morceaux.nb_archives }}</span><small>pour moi seulement</small></h2>
+    <ul class="morceaux archives en-{{ affichage }}{% if morceaux.plusieurs %} a-parties{% endif %}{% if morceaux.peu %} peu{% endif %}" style="--colonnes: {{ morceaux.colonnes.etroit }}; --colonnes-large: {{ morceaux.colonnes.large }}">{% for m in morceaux.archives %}{% include "web/formations/_morceau.html" %}{% endfor %}</ul>
+  </section>
   {% endif %}
   {% else %}
-  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3><p>Ajoutez les morceaux joués par « {{ ensemble.nom }} » : ils comptent dans « Il me manque ».</p>
+  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3>
     <div class="actions"><a class="bouton" href="#gestion-repertoire">{% icone "plus" %}Ajouter un morceau</a></div></div>
   {% endif %}
-{% if avec_bandeau %}{% include "web/formations/_bandeau.html" with adresse=adresse_formation cible="#repertoire" %}{% endif %}
+{% if avec_bandeau %}{% include "web/formations/_compte.html" with oob=True %}{% include "web/formations/_bandeau.html" with adresse=adresse_formation cible="#repertoire" %}{% endif %}

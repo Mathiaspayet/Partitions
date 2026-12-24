@@ -1,26 +1,39 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}{% endblock %}
+{% block classe_contenu %}conteneur contenu sous-bande{% endblock %}
+{% block tete_page %}
+{# Sans JavaScript, le bouton « Filtres » ne ferait rien : le panneau est ouvert, avec son bouton « Filtrer ». #}
+<noscript><style>#panneau-filtres[hidden] { display: block !important; } .bouton-filtres { display: none !important; }</style></noscript>
+{% endblock %}
 {% block contenu %}
-<div class="entete-page">
-  <div>
-    <h1>{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</h1>
-    <p class="sous-titre">Toutes vos œuvres. Votre partie est mise en avant quand Partitions la connaît.</p>
-  </div>
-  <div class="actions">
-    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a>
-    <a class="bouton secondaire" href="{% url 'web:manquants' %}">{% icone "attention" %}Il me manque</a>
-    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-oeuvre">{% icone "plus" %}Nouvelle œuvre</button>
-  </div>
-</div>
-
-<form class="filtres carte" method="get" action="{% url 'web:bibliotheque' %}" role="search"
+{# Une bande (titre, recherche, filtres, gestion) puis les morceaux. Le formulaire entoure les champs de la bande et ceux du panneau. #}
+{# « change » : du panneau seulement. Celui du champ de recherche, quand on le quitte, referait la même recherche et doublerait « Retour ». #}
+<form class="recherche-morceaux" method="get" action="{% url 'web:bibliotheque' %}" role="search"
       hx-get="{% url 'web:bibliotheque' %}" hx-target="#resultats" hx-push-url="true"
-      hx-trigger="input changed delay:250ms from:input[name=q], change">
-  <div class="recherche">
-    {% icone "recherche" %}
-    <label class="visuellement-cache" for="recherche-q">Rechercher</label>
-    <input id="recherche-q" type="search" name="q" value="{{ criteres.texte }}" placeholder="Titre, compositeur, genre, étiquette…" autocomplete="off">
+      hx-trigger="input changed delay:250ms from:input[name=q], change from:#panneau-filtres">
+  <div class="bande-page">
+    <div class="quoi">
+      <h1>{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</h1>
+      <p id="bilan-recherche" aria-live="polite">{% include "web/bibliotheque/_bilan.html" %}</p>
+    </div>
+    <div class="recherche">
+      {% icone "recherche" %}
+      <label class="visuellement-cache" for="recherche-q">Chercher un morceau : titre, compositeur, genre, étiquette</label>
+      <input id="recherche-q" type="search" name="q" value="{{ criteres.texte }}" placeholder="Chercher un morceau" autocomplete="off" enterkeyhint="search">
+      <kbd aria-hidden="true">/</kbd>
+    </div>
+    <button type="button" class="bouton secondaire bouton-filtres" aria-expanded="false" aria-controls="panneau-filtres">{% icone "filtre" 18 %}Filtres<span id="nb-filtres">{% include "web/bibliotheque/_nb_filtres.html" %}</span></button>
+    <details class="deroulant gerer">
+      <summary class="bouton secondaire" aria-label="Gérer">{% icone "reglages" 18 classe="grand-ecran" %}{% icone "points" 22 classe="telephone" %}<span class="grand-ecran">Gérer</span></summary>
+      <div class="deroulant-panneau">
+        <a href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a>
+        <button type="button" data-ouvrir-dialogue="dialogue-oeuvre">{% icone "plus" %}Nouveau morceau</button>
+        <a href="{% url 'web:manquants' %}">{% icone "attention" %}Il me manque</a>
+      </div>
+    </details>
   </div>
+  <div class="panneau-filtres" id="panneau-filtres" hidden>
   <div class="filtres-champs">
     <label class="filtre"><span>Formation</span>
       <select name="formation">
@@ -29,9 +42,9 @@
       </select>
     </label>
     {# Le statut (actuel, à travailler, archive) est celui d'une formation : actif dès qu'on en choisit une (partitions.js). #}
-    <label class="filtre"{% if not criteres.formation %} title="Choisissez d'abord une formation"{% endif %}><span>Statut</span>
+    <label class="filtre"><span>Statut</span>
       <select name="statut" data-statut-formation{% if not criteres.formation %} disabled{% endif %}>
-        <option value="">Tous</option>
+        <option value="">{% if criteres.formation %}Tous{% else %}Par formation{% endif %}</option>
         {% for valeur, libelle in filtres.statuts %}<option value="{{ valeur }}"{% if criteres.formation and criteres.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
       </select>
     </label>
@@ -56,6 +69,7 @@
     <label class="case"><input type="checkbox" name="favoris" value="1"{% if criteres.favoris %} checked{% endif %}> <span>Mes favoris</span></label>
     <noscript><button type="submit" class="bouton secondaire">Filtrer</button></noscript>
   </div>
+  </div>
 </form>
 
 {% include "web/bibliotheque/_resultats.html" %}
@@ -63,17 +77,18 @@
 <dialog class="dialogue" id="dialogue-oeuvre" aria-labelledby="dialogue-oeuvre-titre">
   <form method="post" action="{% url 'web:bibliotheque' %}">{% csrf_token %}
     <div class="dialogue-entete">
-      <h2 id="dialogue-oeuvre-titre">Nouvelle œuvre</h2>
+      <h2 id="dialogue-oeuvre-titre">Nouveau morceau</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
     </div>
     <div class="dialogue-corps formulaire">
-      <p class="discret sans-marge">Pour préparer une setlist avant d'avoir la partition. Le plus simple reste d'importer le PDF : l'œuvre est créée toute seule.</p>
+      <p class="discret sans-marge">Avec un PDF, importez-le plutôt : le morceau se crée tout seul.</p>
       {% include "web/_formulaire.html" with formulaire=formulaire_oeuvre %}
     </div>
     <div class="dialogue-actions">
       <button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button>
-      <button type="submit" class="bouton">Créer l'œuvre</button>
+      <button type="submit" class="bouton">Créer le morceau</button>
     </div>
   </form>
 </dialog>
 {% endblock %}
+{% block scripts %}<script src="{% static 'web/bibliotheque.js' %}" defer></script>{% endblock %}

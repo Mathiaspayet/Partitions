@@ -1,18 +1,15 @@
 package fr.partitions.lecteur.ui.setlists
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,7 +36,6 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.donnees.SetlistDetaillee
 import fr.partitions.lecteur.scene.RepereScene
-import fr.partitions.lecteur.ui.bibliotheque.Etiquette
 import fr.partitions.lecteur.ui.bibliotheque.Formats
 import fr.partitions.lecteur.ui.bibliotheque.ServicesBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.SourceBibliotheque
@@ -48,19 +44,24 @@ import fr.partitions.lecteur.ui.bibliotheque.lignesParPage
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.Carte
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
-import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.ListeEnCartes
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.filetDepuis
+import fr.partitions.lecteur.ui.composants.jourPresent
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
-import fr.partitions.lecteur.ui.theme.estEink
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -89,7 +90,7 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val portee = rememberCoroutineScope()
     val detail = lue?.valeur?.takeIf { formations != null }
-    val aujourdHui = remember(source) { source.aujourdHui() }
+    val aujourdHui = jourPresent()
     val formation = formations?.firstOrNull { it.formation.uuid == detail?.resume?.ensemble }?.formation?.nom
     val etroit = ecranEtroit
     val dupliquer: () -> Unit = {
@@ -102,8 +103,8 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
         }
     }
     val actionsSetlist: @Composable () -> Unit = {
-        BoutonTexte(stringResource(R.string.setlists_modifier), { navigateur.aller(RouteEditionSetlist(route.setlist)) }, Modifier.testTag("modifier"))
-        BoutonTexte(stringResource(R.string.setlists_dupliquer), dupliquer, Modifier.testTag("dupliquer"))
+        BoutonSecondaire(stringResource(R.string.setlists_modifier), { navigateur.aller(RouteEditionSetlist(route.setlist)) }, Modifier.testTag("modifier"))
+        BoutonSecondaire(stringResource(R.string.setlists_dupliquer), dupliquer, Modifier.testTag("dupliquer"))
     }
     EcranAvecBarre(
         titre = detail?.resume?.titre?.ifBlank { null } ?: stringResource(R.string.setlists_titre_setlist),
@@ -116,7 +117,9 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
         modifier = Modifier.testTag("ecran:Setlist"),
         actions = {
             // Écran étroit : sous la barre, pour que le titre de la setlist se lise en entier.
-            if (detail != null && !enScene && !etroit) actionsSetlist()
+            if (detail != null && !enScene && !etroit) {
+                Row(Modifier.padding(end = margeCartes - 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actionsSetlist() }
+            }
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -152,23 +155,9 @@ private fun ContenuSetlist(
     val uuid = detail.resume.uuid
     var demande by rememberSaveable { mutableStateOf<Demande?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val explication: @Composable (Modifier) -> Unit = { m ->
-                Text(
-                    when {
-                        etat == null -> ""
-                        etat.elements.isEmpty() -> stringResource(R.string.setlists_vide_elements)
-                        etat.prete -> stringResource(R.string.setlists_prete_explication)
-                        else -> stringResource(R.string.setlists_problemes_explication)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = m,
-                )
-            }
+        Column(Modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                EtiquetteEtat(etat)
-                if (etroit) Spacer(Modifier.weight(1f)) else explication(Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { if (etat?.elements?.isEmpty() != true) EtatSetlist(etat) }
                 BoutonPrincipal(
                     stringResource(R.string.setlists_jouer),
                     { navigateur.aller(RouteLecture(setlist = uuid, element = etat?.premier?.cle)) },
@@ -176,35 +165,44 @@ private fun ContenuSetlist(
                     actif = etat?.premier != null,
                 )
             }
-            if (etroit) explication(Modifier.fillMaxWidth())
             if (etat != null && etat.aTelecharger > 0 && !enScene) {
-                val message: @Composable (Modifier) -> Unit = { m ->
-                    Text(
-                        when (demande) {
-                            Demande.LANCEE -> stringResource(R.string.setlists_telechargement_lance)
-                            Demande.IMPOSSIBLE -> stringResource(R.string.setlists_telechargement_impossible)
-                            null -> pluralStringResource(R.plurals.setlists_a_telecharger, etat.aTelecharger, etat.aTelecharger)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = m.testTag("message-telechargement"),
-                    )
+                Carte {
+                    val message: @Composable (Modifier) -> Unit = { m ->
+                        Text(
+                            when (demande) {
+                                Demande.LANCEE -> stringResource(R.string.setlists_telechargement_lance)
+                                Demande.IMPOSSIBLE -> stringResource(R.string.setlists_telechargement_impossible)
+                                null -> pluralStringResource(R.plurals.setlists_a_telecharger, etat.aTelecharger, etat.aTelecharger)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = m.testTag("message-telechargement"),
+                        )
+                    }
+                    val telecharger: @Composable () -> Unit = {
+                        BoutonSecondaire(
+                            stringResource(R.string.setlists_tout_telecharger),
+                            { demande = if (ServicesBibliotheque.synchro(conteneur).toutTelecharger(uuid)) Demande.LANCEE else Demande.IMPOSSIBLE },
+                            Modifier.testTag("tout-telecharger"),
+                        )
+                    }
+                    if (etroit) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            message(Modifier)
+                            telecharger()
+                        }
+                    } else {
+                        Row(Modifier.padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            message(Modifier.weight(1f))
+                            telecharger()
+                        }
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BoutonSecondaire(
-                        stringResource(R.string.setlists_tout_telecharger),
-                        { demande = if (ServicesBibliotheque.synchro(conteneur).toutTelecharger(uuid)) Demande.LANCEE else Demande.IMPOSSIBLE },
-                        Modifier.testTag("tout-telecharger"),
-                    )
-                    if (!etroit) message(Modifier.weight(1f))
-                }
-                if (etroit) message(Modifier.fillMaxWidth())
             }
-            if (actions != null) Row { actions() }
+            if (actions != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
             if (detail.donnees.notes.isNotBlank()) {
-                Text(detail.donnees.notes, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(detail.donnees.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
-        HorizontalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
         val elements = etat?.elements
         when {
             elements == null -> Chargement()
@@ -213,7 +211,7 @@ private fun ContenuSetlist(
                 message = stringResource(if (enScene) R.string.setlists_vide_elements_scene else R.string.setlists_vide_elements_message),
             )
             else -> BoxWithConstraints(Modifier.weight(1f)) {
-                ListeAdaptee(elements, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp, reserve = 76.dp)) { e ->
+                ListeEnCartes(elements, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp, reserve = 76.dp), horsCarte = { it.type == "pause" }) { e ->
                     LigneElement(
                         e,
                         surAller = if (e.type == "oeuvre" || e.type == "fichier") {
@@ -245,85 +243,58 @@ fun texteMarque(marque: Marque): String? = when (marque) {
     Marque.SUPPRIMEE -> stringResource(R.string.setlists_marque_supprimee)
 }
 
-/** Un élément de la setlist : morceau numéroté avec sa marque, pause ou texte. */
+/** La place du numéro d'un morceau, et l'aplomb des titres. */
+private val NUMERO = 24.dp
+private val TITRE = 58.dp
+
+/** Un élément de la setlist : un morceau numéroté avec sa marque ou un texte dans la carte, une pause entre deux cartes. */
 @Composable
 fun LigneElement(e: ElementEtat, surAller: (() -> Unit)?, surChoisir: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val n = LocalNuancier.current
+    val schema = MaterialTheme.colorScheme
+    val ici = modifier.testTag("element:${e.cle}")
     when (e.type) {
-        "pause" -> Row(
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = if (estEink) 56.dp else 48.dp)
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .background(if (estEink) MaterialTheme.colorScheme.surface else n.accentFond, MaterialTheme.shapes.small)
-                .testTag("element:${e.cle}"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.setlists_pause, e.titre),
-                style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        "texte" -> Text(
-            e.titre,
-            style = MaterialTheme.typography.bodyLarge,
-            fontStyle = FontStyle.Italic,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 10.dp).testTag("element:${e.cle}"),
+        "pause" -> Text(
+            stringResource(R.string.setlists_pause, e.titre), style = MaterialTheme.typography.titleSmall, color = schema.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = ici.fillMaxWidth().padding(horizontal = margeCartes, vertical = 14.dp),
         )
-        else -> Row(
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = hauteurLigne)
-                .then(if (surAller != null) Modifier.clickable(onClick = surAller) else Modifier)
-                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
-                .testTag("element:${e.cle}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                e.numero?.toString() ?: "",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(28.dp),
-            )
+        "texte" -> Text(
+            e.titre, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = ici.filetDepuis(TITRE).fillMaxWidth().padding(start = TITRE, end = 16.dp, top = 14.dp, bottom = 14.dp),
+        )
+        else -> {
             val texte = texteMarque(e.marque)
-            // Écran étroit : la marque et « Choisir » passent sous le titre, qui garde toute la largeur.
-            val etroit = ecranEtroit
-            val marque: @Composable (Modifier) -> Unit = { m ->
-                Etiquette(texte.orEmpty(), ok = !e.marque.probleme, modifier = m.testTag("marque:${e.cle}"))
+            val marque: @Composable () -> Unit = {
+                Text(texte.orEmpty(), style = MaterialTheme.typography.bodyMedium, fontWeight = Graisses.FORT, color = if (e.marque.probleme) LocalNuancier.current.attention else schema.onSurfaceVariant, modifier = Modifier.testTag("marque:${e.cle}"))
             }
             val choisir: @Composable () -> Unit = {
                 BoutonTexte(stringResource(R.string.setlists_choisir_partie), { surChoisir?.invoke() }, Modifier.testTag("choisir:${e.cle}"))
             }
-            Column(Modifier.weight(1f)) {
-                Text(e.titre, style = MaterialTheme.typography.titleMedium, maxLines = if (etroit) 2 else 1, overflow = TextOverflow.Ellipsis)
-                val detail = listOfNotNull(
-                    e.libelle.takeIf { it.isNotBlank() },
-                    e.note.takeIf { it.isNotBlank() },
-                    stringResource(R.string.setlists_enchainer_suivant).takeIf { e.enchainer },
-                ).joinToString(" · ")
-                if (detail.isNotBlank()) {
-                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                if (etroit && texte != null) marque(Modifier.padding(top = 4.dp))
-                if (etroit && surChoisir != null) choisir()
-            }
-            if (e.marque == Marque.PRETE) {
-                Icon(
-                    painterResource(R.drawable.setlists_pret),
-                    contentDescription = stringResource(R.string.setlists_marque_prete),
-                    tint = if (estEink) MaterialTheme.colorScheme.onSurface else n.succes,
-                    modifier = Modifier.testTag("marque:${e.cle}"),
-                )
-            } else if (texte != null && !etroit) {
-                marque(Modifier.padding(end = 8.dp))
-            }
-            if (surChoisir != null && !etroit) choisir()
+            // Écran étroit : la marque et « Choisir » passent sous le titre, qui garde toute la largeur.
+            val etroit = ecranEtroit
+            Rangee(
+                e.titre, ici,
+                valeur = listOfNotNull(e.libelle.ifBlank { null }, e.note.ifBlank { null }, stringResource(R.string.setlists_enchainer_suivant).takeIf { e.enchainer }).joinToString(" · ").ifEmpty { null },
+                lignes = 2,
+                debut = {
+                    Text(e.numero?.toString().orEmpty(), style = MaterialTheme.typography.titleMedium, color = schema.onSurfaceVariant, textAlign = TextAlign.Center, softWrap = false, modifier = Modifier.width(NUMERO))
+                },
+                largeurDebut = NUMERO,
+                dessous = if (!etroit || (texte == null && surChoisir == null)) null else {
+                    {
+                        if (texte != null) marque()
+                        if (surChoisir != null) choisir()
+                    }
+                },
+                fin = {
+                    if (e.marque == Marque.PRETE) {
+                        Icon(painterResource(R.drawable.accueil_coche), contentDescription = stringResource(R.string.setlists_marque_prete), tint = schema.primary, modifier = Modifier.size(20.dp).testTag("marque:${e.cle}"))
+                    } else if (!etroit) {
+                        if (texte != null) marque()
+                        if (surChoisir != null) choisir()
+                    }
+                },
+                surClic = surAller,
+            )
         }
     }
 }

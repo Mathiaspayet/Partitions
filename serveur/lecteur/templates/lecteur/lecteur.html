@@ -11,6 +11,8 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ titre }} · Partitions</title>
   <link rel="icon" href="{% static 'web/icone.svg' %}" type="image/svg+xml">
+  {# La police du site, demandée d'emblée : le menu et la palette l'ont déjà, même si le réseau tombe ensuite. #}
+  <link rel="preload" href="{% static 'web/polices/instrument-sans.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'lecteur/lecteur.css' %}">
   <style>
     @font-face {
@@ -54,47 +56,54 @@
   <button id="bouton-menu" class="bouton-menu" type="button" aria-controls="barre" aria-expanded="false" title="Menu">{% icone "menu" 22 titre="Menu" %}</button>
 
   <nav id="barre" class="barre" hidden aria-label="Menu du lecteur">
-    <div class="barre-ligne">
+    <div class="barre-ligne barre-tete">
       <a id="lien-fermer" class="bouton-barre" href="{{ config.retour }}">{% icone "chevron_gauche" 20 %}Fermer</a>
       <strong class="barre-titre">{{ titre }}</strong>
-      <button id="bouton-fermer-barre" class="bouton-barre icone-seule" type="button" title="Cacher le menu">{% icone "fermer" 20 titre="Cacher le menu" %}</button>
+      <button id="bouton-fermer-barre" class="bouton-barre icone-seule" type="button" title="Cacher le menu">{% icone "fermer" 22 titre="Cacher le menu" %}</button>
     </div>
     <div class="barre-ligne barre-reglages">
-      <button id="bouton-precedent" class="bouton-barre" type="button">{% icone "chevron_gauche" 20 %}Page précédente</button>
-      <button id="bouton-suivant" class="bouton-barre" type="button">Page suivante{% icone "chevron_droite" 20 %}</button>
-      <label class="choix">Affichage
-        <select id="choix-mode">
-          <option value="une_page">Une page</option>
-          <option value="deux_pages:2">Deux pages</option>
-          <option value="deux_pages:1">Deux pages, avance d'une</option>
-          <option value="demi_page">Demi-page</option>
-          <option value="defilement">Défilement</option>
-        </select>
-      </label>
-      <label class="choix">Thème
-        <select id="choix-theme">
-          <option value="original">Original</option>
-          <option value="sepia">Sépia</option>
-          <option value="gris_clair">Gris clair</option>
-          <option value="anthracite">Anthracite</option>
-          <option value="noir">Noir</option>
-          <option value="contraste">Contraste élevé</option>
-        </select>
-      </label>
-      <span class="choix" role="group" aria-labelledby="titre-zoom"><span id="titre-zoom">Agrandissement</span>
-        <button id="bouton-reduire" class="bouton-barre icone-seule" type="button" title="Réduire la page" aria-label="Réduire la page" disabled>−</button>
-        <output id="valeur-zoom" class="valeur-zoom">100 %</output>
-        <button id="bouton-agrandir" class="bouton-barre icone-seule" type="button" title="Agrandir la page" aria-label="Agrandir la page" disabled>+</button>
-      </span>
-      <button id="bouton-rotation" class="bouton-barre" type="button">{% icone "rafraichir" 20 %}Tourner la page</button>
-      <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
-      <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "setlists" 20 %}Sommaire</button>
-      <button id="bouton-parties" class="bouton-barre" type="button" hidden>{% icone "partition" 20 %}Autres parties</button>
-      <button id="bouton-annoter" class="bouton-barre principal" type="button">{% icone "modifier" 20 %}Annoter</button>
+      <div class="barre-groupe">
+        <span class="lies">
+          <button id="bouton-precedent" class="bouton-barre" type="button">{% icone "chevron_gauche" 20 %}<span class="mot-page">Page précédente</span></button>
+          <button id="bouton-suivant" class="bouton-barre" type="button"><span class="mot-page">Page suivante</span>{% icone "chevron_droite" 20 %}</button>
+        </span>
+        <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "liste" 20 %}Aller à</button>
+        <button id="bouton-parties" class="bouton-barre" type="button" hidden>{% icone "partition" 20 %}Autres parties</button>
+        <button id="bouton-annoter" class="bouton-barre principal barre-annoter" type="button">{% icone "modifier" 20 %}Annoter</button>
+      </div>
+      <div class="barre-groupe">
+        <label class="champ-choix"><span>Affichage</span>
+          <select id="choix-mode">
+            <option value="une_page">Une page</option>
+            <option value="deux_pages:2">Deux pages</option>
+            <option value="deux_pages:1">Deux pages, avance d'une</option>
+            <option value="demi_page">Demi-page</option>
+            <option value="defilement">Défilement</option>
+          </select>
+        </label>
+        <label class="champ-choix court"><span>Papier</span>
+          <select id="choix-theme">
+            <option value="original">Original</option>
+            <option value="sepia">Sépia</option>
+            <option value="gris_clair">Gris clair</option>
+            <option value="anthracite">Anthracite</option>
+            <option value="noir">Noir</option>
+            <option value="contraste">Contraste élevé</option>
+          </select>
+        </label>
+        <span class="lies lies-zoom" role="group" aria-label="Agrandissement">
+          <button id="bouton-reduire" class="bouton-barre icone-seule" type="button" title="Réduire la page" aria-label="Réduire la page" disabled><svg class="icone" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <output id="valeur-zoom" class="valeur-zoom">100 %</output>
+          <button id="bouton-agrandir" class="bouton-barre icone-seule" type="button" title="Agrandir la page" aria-label="Agrandir la page" disabled>{% icone "plus" 18 %}</button>
+        </span>
+        <span class="barre-ensemble">
+          <button id="bouton-rotation" class="bouton-barre" type="button" aria-label="Tourner la page">{% icone "rafraichir" 20 %}<span>Tourner<span class="mot-fin"> la page</span></span></button>
+          <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
+        </span>
+      </div>
     </div>
-    <p class="barre-aide">Clavier et pédale : flèches, Page précédente / Page suivante, espace. R : retour après un lien. N / P : morceau suivant / précédent. F : plein écran.</p>
     {# Adresse en http (à la maison) : pas de Wake Lock, l'écran se met en veille (affiché par lecteur.mjs). #}
-    <p id="conseil-veille" class="barre-aide barre-conseil" hidden>À cette adresse, l'écran peut se mettre en veille pendant la lecture : réglez le verrouillage automatique de l'appareil (<a href="{% url 'web:aide_sujet' 'ipad' %}">voir l'aide</a>).</p>
+    <p id="conseil-veille" class="barre-aide barre-conseil" hidden>À cette adresse, l'écran peut se mettre en veille. <a href="{% url 'web:aide_sujet' 'ipad' %}">Comment l'éviter</a></p>
     {# Le bandeau du bas se réduit à « Hors ligne » : l'explication complète reste ici (lecteur.mjs). #}
     <p id="conseil-hors-ligne" class="barre-aide barre-conseil" hidden></p>
   </nav>
@@ -127,7 +136,7 @@
     <div id="options" class="palette-options" hidden>
       <label class="case"><input id="case-doigt" type="checkbox"> Dessiner au doigt</label>
       <label class="case"><input id="case-autres" type="checkbox"> Annotations partagées avec vous</label>
-      <button id="bouton-palette" class="outil" type="button">{% icone "chevron_bas" 18 %}<span id="bouton-palette-texte">Palette en bas</span></button>
+      <button id="bouton-palette" class="outil" type="button">{% icone "chevron_bas" 18 %}<span id="bouton-palette-texte">Barre en bas</span></button>
     </div>
   </div>
 
@@ -145,7 +154,7 @@
 
   <dialog id="sommaire" class="sommaire" aria-labelledby="sommaire-titre">
     <form method="dialog" class="sommaire-entete">
-      <h2 id="sommaire-titre">Sommaire</h2>
+      <h2 id="sommaire-titre">Aller à un morceau</h2>
       <button class="bouton-barre icone-seule" value="fermer" title="Fermer">{% icone "fermer" 20 titre="Fermer" %}</button>
     </form>
     <ol id="sommaire-liste" class="sommaire-liste"></ol>
@@ -158,7 +167,7 @@
     </form>
     <p id="parties-oeuvre" class="parties-oeuvre"></p>
     <div id="parties-liste" class="sommaire-liste parties-liste"></div>
-    <p class="parties-aide">Le choix vaut pour cette lecture. Pour changer votre partie pour de bon, ouvrez la fiche du morceau.</p>
+    <p class="parties-aide">Pour cette lecture seulement. Votre partie se choisit sur la fiche du morceau.</p>
   </dialog>
 
   <dialog id="confirmation-fermer" class="sommaire confirmation" aria-labelledby="confirmation-fermer-titre">
@@ -166,13 +175,13 @@
       <div class="sommaire-entete"><h2 id="confirmation-fermer-titre">Fermer le lecteur ?</h2></div>
       <p id="confirmation-fermer-texte" class="confirmation-texte"></p>
       <div class="confirmation-actions">
-        <button class="bouton-barre" value="rester" autofocus>Rester ici</button>
+        <button class="bouton-barre cadre" value="rester" autofocus>Rester ici</button>
         <button class="bouton-barre principal" value="fermer">Fermer quand même</button>
       </div>
     </form>
   </dialog>
 
-  <noscript><style>.chargement { display: none; }</style><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>
+  <noscript><style>.chargement { display: none; }</style><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou du morceau.</p></noscript>
   <script type="module" src="{% static 'lecteur/lecteur.mjs' %}"></script>
 </body>
 </html>

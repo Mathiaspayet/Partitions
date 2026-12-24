@@ -5,16 +5,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -32,10 +33,11 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_TROMPETTE
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.essai.ouvrirRubrique
+import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
-import fr.partitions.lecteur.ui.navigation.RouteReglages
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.oeuvre.EcranOeuvre
 import fr.partitions.lecteur.ui.setlists.EcranEditionSetlist
@@ -98,15 +100,18 @@ class InteractionsBibliothequeTest {
     private fun absent(texte: String) = compose.onAllNodesWithText(texte, substring = true).fetchSemanticsNodes().isEmpty()
 
     @Test
-    fun `accueil - jouer la setlist du jour, ouvrir une partition recente, aller aux reglages`() {
+    fun `accueil - jouer la setlist du jour, ouvrir une partition recente, aller a l'aide`() {
         afficher { EcranBibliotheque(navigateur) }
         attendreTexte("Prête hors ligne")
         compose.onNodeWithText("Jouer la setlist").performClick()
         assertEquals(RouteLecture(setlist = CONCERT_DU_JOUR, element = "e1"), navigateur.routes.last())
         tag("recente:$RADETZKY_CLARINETTE").performClick()
         assertEquals(RouteLecture(partie = RADETZKY_CLARINETTE), navigateur.routes.last())
-        compose.onNodeWithText("Réglages").performClick()
-        assertEquals(RouteReglages, navigateur.routes.last())
+        compose.ouvrirRubrique(Rubriques.PLUS)
+        // « Plus » est la page des réglages : elle n'a plus de ligne « Réglages ».
+        attendreTag("rangee:AIDE")
+        tag("rangee:AIDE").performScrollTo().performClick()
+        assertEquals(RouteAide, navigateur.routes.last())
     }
 
     @Test
@@ -135,12 +140,12 @@ class InteractionsBibliothequeTest {
     @Test
     fun `retirer un favori, hors ligne`() {
         afficher { EcranBibliotheque(navigateur) }
-        attendreTag("rubrique:favoris")
-        compose.waitForIdle()
-        tag("rubrique:favoris").performSemanticsAction(SemanticsActions.OnClick) // par l'action : la colonne bouge encore
+        compose.ouvrirRubrique(Rubriques.FAVORIS)
         val maple = uuid("oeuvre:maple-leaf")
         attendreTag("oeuvre:$maple")
-        compose.onNode(hasContentDescription("Retirer des favoris") and hasAnyAncestor(hasTestTag("oeuvre:$maple")), useUnmergedTree = true).performClick()
+        tag("actions:$maple").performClick()
+        attendreTag("favori:$maple")
+        tag("favori:$maple").performClick()
         attendre { runBlocking { conteneur.bibliotheque.favoris().first() } == setOf(RADETZKY) }
         attendre { compose.onAllNodesWithTag("oeuvre:$maple", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
     }
@@ -152,13 +157,15 @@ class InteractionsBibliothequeTest {
         tag("choisir:$RADETZKY_TROMPETTE").performClick()
         val fiche = { runBlocking { conteneur.bibliotheque.ficheOeuvre(RADETZKY, HARMONIE).first()!!.resume.maPartie } }
         attendre { fiche() == MaPartie.Partie(RADETZKY_TROMPETTE) }
-        compose.onNodeWithText("Je ne joue pas ce morceau").performClick()
+        // Un seul interrupteur dit les deux choix : « Je ne joue pas ce morceau », allumé puis éteint.
+        tag("tacet").assertIsOff().performClick()
         attendre { fiche() == MaPartie.Tacet }
-        attendreTexte("Je joue ce morceau")
-        compose.onNodeWithText("Je joue ce morceau").performClick()
+        attendre { compose.onAllNodes(hasTestTag("tacet") and isOn()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Ouvrir ma partie").assertDoesNotExist()
+        tag("tacet").performClick()
         attendre { fiche() == MaPartie.Partie(RADETZKY_CLARINETTE) }
-        attendreTexte("Lire ma partie")
-        compose.onNodeWithText("Lire ma partie").performClick()
+        attendreTexte("Ouvrir ma partie")
+        compose.onNodeWithText("Ouvrir ma partie").performClick()
         assertEquals(RouteLecture(partie = RADETZKY_CLARINETTE), navigateur.routes.last())
     }
 

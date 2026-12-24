@@ -53,7 +53,7 @@ n'est jamais rangé d'un coup avec les imports sûrs.
 
 S'il s'agit d'une nouvelle édition d'une partie que vous avez déjà, choisissez-la dans
 **Nouvelle version d'une partie existante ?** : l'ancienne reste lisible. Si c'est en fait un autre
-arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre** : les parties
+arrangement du même morceau, cliquez sur **Créer plutôt un nouveau morceau** : les parties
 existantes ne sont alors pas touchées.
 
 Deux fichiers contiennent la même partie ? Le premier validé est rangé. Pour le second, Partitions vous
@@ -67,7 +67,7 @@ partie, **C** pour couper, **Ctrl + Entrée** pour valider et passer à l'import
 ## Valider plusieurs imports d'un coup
 
 Quand Partitions est très sûr de lui, le bouton **Valider les imports sûrs** range d'un coup tous
-ceux qui dépassent le seuil de confiance. L'administrateur règle ce seuil dans **Réglages**. Avec le seuil
+ceux qui dépassent le seuil de confiance. L'administrateur règle ce seuil dans **Réglages**, **Imports sûrs**. Avec le seuil
 habituel, un fichier dont le nom contredit la page (autre instrument, autre titre) reste à vérifier.
 Un import qui remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais
 validé d'un coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est

@@ -1,0 +1,38 @@
+{# Une seule bande, collée en haut : la formation (on en change ici), la recherche, les instruments, vignettes ou liste, la gestion. #}
+<div class="bande-page bande-formation">
+  <div class="quoi">
+    <details class="deroulant choix-formation">
+      <summary><h1>{{ ensemble.nom }}</h1>{% icone "chevron_bas" 18 %}<span class="visuellement-cache">Changer de formation</span></summary>
+      <nav class="deroulant-panneau" aria-label="Formations">
+        {% for f in formations %}<a href="{% url 'web:ensemble' f.ensemble.uuid %}"{% if f.ici %} aria-current="page"{% endif %}>{% sigle f.ensemble "petit" %}<span class="nom">{{ f.ensemble.nom }}{% if f.ici and ensemble.description %}<small>{{ ensemble.description }}</small>{% endif %}</span>{% if f.ici %}{% icone "coche" %}{% endif %}</a>
+        {% endfor %}
+        <div class="separateur" role="separator"></div>
+        <a href="{% url 'web:ensembles' %}">{% icone "formations" %}Toutes les formations</a>
+        <a class="gerer-telephone" href="#gestion">{% icone "reglages" %}Gérer la formation</a>
+      </nav>
+    </details>
+    <p>{% if ensemble.archive %}<span class="badge">Archivée</span> {% endif %}{% include "web/formations/_compte.html" %}{% if mes_pupitres %}<span class="mon-pupitre"> · {{ mes_pupitres|join:", " }}</span>{% endif %}</p>
+  </div>
+  {% if nb_repertoire %}
+  {# formation.mjs filtre pendant la frappe ; sans JavaScript, « Entrée » recharge la page filtrée. #}
+  <form class="recherche" id="recherche-formation" role="search" method="get" action="{% url 'web:ensemble' ensemble.uuid %}">
+    {% icone "recherche" %}
+    <label class="visuellement-cache" for="chercher-morceau">Chercher dans {{ ensemble.nom }} : titre, compositeur</label>
+    <input id="chercher-morceau" type="search" name="q" value="{{ demande }}" placeholder="Chercher un morceau" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="aide-recherche">
+    <span class="visuellement-cache" id="aide-recherche">La liste se réduit pendant la frappe ; la touche Entrée ouvre le premier morceau.</span>
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+  {% if morceaux.a_choisir %}
+  <label class="choix-instruments"><span class="visuellement-cache">Parties affichées</span>
+    <select id="choix-instruments" name="instruments" form="recherche-formation" onchange="this.form.submit()">
+      {% for valeur, libelle in morceaux.options %}<option value="{{ valeur }}"{% if valeur == morceaux.choix %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+    </select></label>
+  <noscript><button type="submit" form="recherche-formation" class="bouton secondaire">OK</button></noscript>
+  {% endif %}
+  <div class="segment affichage" role="group" aria-label="Affichage">
+    <a href="?affichage=vignettes{% if demande %}&amp;q={{ demande|urlencode }}{% endif %}" title="En vignettes"{% if affichage == 'vignettes' %} aria-current="true"{% endif %}>{% icone "carres" 22 titre="En vignettes" %}</a>
+    <a href="?affichage=liste{% if demande %}&amp;q={{ demande|urlencode }}{% endif %}" title="En liste"{% if affichage == 'liste' %} aria-current="true"{% endif %}>{% icone "liste" 22 titre="En liste" %}</a>
+  </div>
+  {% endif %}
+  <a class="bouton secondaire gerer-formation" href="#gestion">{% icone "reglages" 20 %}<span class="mot">Gérer<span class="visuellement-cache"> la formation</span></span></a>
+</div>

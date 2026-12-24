@@ -15,8 +15,7 @@ Quelques conventions :
   désigne l'appli Android installée sur les tablettes.
 - Dans les exemples, les comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
 - L'aide est aussi dans l'appli et sur le site : sur le site, l'icône **?** en haut de chaque page
-  ouvre l'aide de cette page ; dans l'appli, touchez **Aide** dans la colonne de gauche de la
-  bibliothèque. Les mêmes
+  ouvre l'aide de cette page ; dans l'appli, touchez **Plus**, puis **Aide**. Les mêmes
   pages sont dans le dossier [`aide/`](../aide/) du projet.
 
 ## Sommaire
@@ -43,7 +42,8 @@ du NAS que vous pouvez ouvrir avec File Station, même sans l'appli. Il fait aus
 qui sert à tout organiser : importer, vérifier, créer les formations et les setlists, suivre les
 tablettes. Le site s'ouvre à la maison à l'adresse `http://<IP du NAS>:8050`, et de partout à
 l'adresse `https://partitions.<votre domaine>` (installation, étape 7). Son menu principal :
-**Bibliothèque**, **Import**, **Formations**, **Setlists**, **Tablettes**, **Réglages**.
+**Bibliothèque**, **Import**, **Formations**, **Setlists**, **Tablettes**, **Réglages**. Sur un téléphone, une barre en bas de
+l'écran : **Accueil**, **Formations**, **Setlists**, **Morceaux**, et **Plus** pour le reste.
 
 **Les tablettes Android, pour jouer.** L'appli copie sur chaque tablette tout ce qu'il vous faut :
 vos parties, celles des setlists à venir, vos annotations. Elle lit, tourne les pages et annote
@@ -119,7 +119,7 @@ Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablett
 4. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un nouveau à sa première
    connexion, puis choisira son instrument en ouvrant le groupe.
 
-Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
+Pour changer ses droits plus tard : touchez son nom dans la page **Comptes**. Vous pouvez
 aussi partir d'une formation, avec **Qui voit cette formation ?**. Si ce changement enlève un morceau d'une setlist à
 venir, à cette personne ou à une autre, la page dit d'abord laquelle, quel morceau et pour qui (« Marche du soir » ne sera
 plus visible pour Dominique et Sacha) ; rien ne change avant votre accord. Pour que tout le monde garde ce morceau,
@@ -131,14 +131,13 @@ d'abord synchroniser sa tablette. 12 comptes actifs au plus.
 voient les annotations, les favoris et les choix de partie l'un de l'autre.
 
 **Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
-administrateur y passe avec le bouton **Mode jeu**, en haut de la page (« Jeu » sur un iPad ; sur un téléphone, en bas du
-menu), et revient avec **Administration** ; chaque appareil garde son choix. La fiche d'un morceau y montre seulement ce
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page (sur un téléphone, dans
+**Plus**), et revient avec **Administration** ; chaque appareil garde son choix. La fiche d'un morceau y montre seulement ce
 que vous jouez ; le reste est replié sous **Modifier ce morceau**. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
 [Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
-Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.
-Pour changer votre mot de passe : **Changer mon mot de passe**, dans le même bloc ou dans le menu qui
-s'ouvre en cliquant sur votre nom, en haut à droite.
+Pour changer votre nom ou votre couleur : **Réglages**, **Mon profil**, puis **Enregistrer**.
+Pour changer votre mot de passe : **Réglages**, **Mot de passe** (en mode jeu : **Mon compte**).
 
 ### 2.2 Les formations
 
@@ -174,7 +173,7 @@ Le répertoire d'une formation, ce sont les morceaux qu'elle joue. Il sert à de
 copie les morceaux du répertoire, et la page **Il me manque** vous dit pour lesquels vous n'avez pas
 encore de partie.
 
-- Depuis la formation : dans **Gérer la formation**, sous **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
+- Depuis la formation : dans **Gérer la formation**, sous **Répertoire**, choisissez un morceau dans **Ajouter un morceau**, un
   **Statut**, puis cliquez sur **Ajouter**.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
   choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**. Si quelqu'un ne
@@ -195,14 +194,14 @@ Partitions trouve tout seul votre partie d'après votre pupitre. Si ce n'est pas
 morceau :
 
 1. Ouvrez la fiche du morceau sur le site (**Bibliothèque**, puis le titre).
-2. Dans **Ma partie**, un tableau donne, pour chacun de vous deux et pour chaque formation (ou
-   **Partout**), la **Partie trouvée**.
-3. Dans **Choix**, prenez la bonne partie, ou **Je ne joue pas ce morceau** (on dit « tacet » : la
-   tablette affichera une page « Tacet » dans les setlists), ou **Automatique** pour revenir au choix
-   de Partitions. Cliquez sur **Enregistrer**.
+2. Dans **Ma partie**, une ligne par formation (et **Partout**) dit votre partie : « Auto : … » est celle
+   que Partitions a trouvée.
+3. Prenez-y la bonne partie, ou **Je ne joue pas ce morceau** (on dit « tacet » : la tablette affichera
+   une page « Tacet » dans les setlists), ou **Auto** pour revenir au choix de Partitions. Cliquez sur la
+   coche.
 
-Sur la tablette, c'est la même chose depuis la fiche du morceau : **Toujours celle-ci** à côté de la
-partie voulue, ou **Je ne joue pas ce morceau**. Le choix suit vos deux appareils.
+Sur la tablette, c'est la même chose depuis la fiche du morceau (« ⋮ », puis **Toutes les parties**) : cochez le
+rond devant la partie voulue, ou **Je ne joue pas ce morceau**. Le choix suit vos deux appareils.
 
 La page **Il me manque** (bouton en haut de **Bibliothèque**) liste les morceaux de vos répertoires
 (actuels et à travailler) et de vos setlists à venir pour lesquels vous n'avez pas de partie : c'est
@@ -219,9 +218,8 @@ la bibliothèque.
 
 ### 3.1 Depuis le site : un ou plusieurs fichiers
 
-1. Cliquez sur **Import**, puis sur **Déposer des fichiers**.
-2. Glissez vos fichiers dans la zone **Déposez vos partitions ici**, ou cliquez (touchez) dessus pour
-   les choisir. L'envoi commence aussitôt.
+1. Cliquez sur **Import**, puis sur **Déposer**.
+2. Glissez vos fichiers dans la zone **Choisir des fichiers**, ou cliquez (touchez) dessus. L'envoi commence aussitôt.
 3. Plusieurs photos d'une même partie ? Cochez **Ces photos forment une seule partition** avant de
    les déposer. Si vous oubliez, le site vous demande « Ces 3 photos forment-elles une seule
    partition ? » : répondez **Oui, une seule partition** ou **Non, des partitions séparées**.
@@ -239,7 +237,7 @@ aussi ; seul un PDF qui demande un mot de passe pour s'ouvrir est refusé.
 Vous avez déjà des partitions rangées à votre façon dans un dossier partagé ? Partitions en fait une
 **copie**, sans toucher au dossier d'origine.
 
-1. Cliquez sur **Import**, puis sur **Importer un dossier du NAS**.
+1. Cliquez sur **Import**, puis sur **Dossier du NAS**.
 2. Ouvrez les dossiers jusqu'au bon, ou collez son chemin tel que File Station le montre dans **Aller
    directement à un dossier**, puis cliquez sur **Ouvrir**.
 3. Cliquez sur **Importer ce dossier**, puis confirmez avec **Importer**.
@@ -262,15 +260,13 @@ pourquoi. Un fichier déjà dans la bibliothèque n'est pas importé deux fois.
 
 ### 3.4 Scanner avec le téléphone ou la tablette
 
-**Avec le navigateur du téléphone (iPhone ou Android).** Ouvrez le site, puis **Import**, **Déposer
-des fichiers**, et touchez la zone de dépôt : le téléphone propose de prendre une photo ou d'en
+**Avec le navigateur du téléphone (iPhone ou Android).** Ouvrez le site, puis **Import**, **Déposer**, et touchez la zone de dépôt : le téléphone propose de prendre une photo ou d'en
 choisir dans la galerie. Pour plusieurs pages d'une même partie, cochez d'abord **Ces photos forment
 une seule partition**. Hors de la maison, il faut l'adresse en `https://`.
 
 **Avec l'appli (tablette ou téléphone Android).** Pas besoin de réseau :
 
-1. Dans la bibliothèque de l'appli, touchez **Reçues (non rangées)**, puis **Gérer les partitions
-   reçues**.
+1. Dans l'appli, touchez **Plus**, puis **Partitions reçues**.
 2. Touchez **Scanner** : le scanner de documents de Google s'ouvre (cadrage et redressement
    automatiques). Photographiez les pages, puis validez.
 3. Ou touchez **Importer des fichiers** pour choisir un PDF ou une photo déjà sur l'appareil.
@@ -290,8 +286,8 @@ le cadre. Pour un scanner réseau, 300 ppp en noir et blanc ou en niveaux de gri
 
 ### 3.5 Vérifier un import (la reconnaissance et sa correction)
 
-1. Cliquez sur **Import**. Les imports prêts sont dans **À vérifier**, avec un badge **Confiance
-   bonne** ou **À vérifier**. Cliquez sur **Vérifier**.
+1. Cliquez sur **Import**. Les imports prêts sont dans **À vérifier** ; ceux que Partitions a bien
+   reconnus portent la mention **Sûr**. Ouvrez-en un.
 2. À gauche, les miniatures des pages ; à droite, les parties proposées. Pour chaque morceau,
    vérifiez **Titre**, **Compositeur** et **Arrangeur**. Pour chaque partie, vérifiez
    **Instrument**, **Transposition** et **Pupitre**.
@@ -305,20 +301,20 @@ le cadre. Pour un scanner réseau, 300 ppp en noir et blanc ou en niveaux de gri
 4. Une page en trop (page de garde, liste des instruments) ? Cliquez sur **Écarter** sur cette
    partie : ses pages ne seront pas rangées.
 5. Le morceau existe déjà dans la bibliothèque ? Partitions le propose (**Déjà dans la
-   bibliothèque**). Sinon, **Rattacher à une autre œuvre de la bibliothèque…** permet de le choisir.
-   Si c'est en fait un autre arrangement, cliquez sur **Créer plutôt une nouvelle œuvre**.
+   bibliothèque**). Sinon, **Rattacher à un morceau existant…** (ou **Un autre morceau…**) permet de le choisir.
+   Si c'est en fait un autre arrangement, cliquez sur **Créer plutôt un nouveau morceau**.
 6. C'est une nouvelle édition d'une partie que vous avez déjà ? Choisissez-la dans **Nouvelle version
    d'une partie existante ?** : l'ancienne reste lisible, avec ses annotations. Si vous venez de ranger la
    même partie depuis un autre fichier, Partitions la propose tout seul ; pour garder les deux, choisissez
    **Non : une partie de plus**.
-7. Quand tout est juste, cliquez sur **Valider** (ou **Valider et passer au suivant**). Les parties
-   sont rangées dans la bibliothèque en quelques secondes.
+7. Quand tout est juste, cliquez sur **Valider** : les parties sont rangées dans la bibliothèque en
+   quelques secondes, et l'import suivant s'ouvre.
 
 Sur l'ordinateur, la touche **?** affiche les raccourcis clavier ; **Ctrl + Entrée** valide et passe
 à l'import suivant.
 
 Quand Partitions est très sûr de lui, **Valider les imports sûrs** range d'un coup tous les imports
-qui dépassent le seuil de confiance (réglable dans **Réglages**, bloc **Import**). Un import qui
+qui dépassent le seuil de confiance (réglable dans **Réglages**, **Imports sûrs**). Un import qui
 remplacerait une partie existante n'est jamais validé ainsi : il se vérifie toujours à l'œil.
 
 Un import ne vous convient pas ? **Écarter l'import** : rien n'est rangé, l'original reste dans
@@ -349,7 +345,7 @@ les pages coupées à la synchronisation suivante.
 ### 3.7 Les partitions reçues
 
 Une partition scannée ou partagée sur une tablette s'appelle une **partition reçue** tant que le NAS
-ne l'a pas rangée. Dans l'appli, elle est dans **Reçues (non rangées)**, avec son état : « Pas encore
+ne l'a pas rangée. Dans l'appli, elle est dans **Plus**, **Partitions reçues**, avec son état : « Pas encore
 envoyée au NAS », puis « Envoyée au NAS : elle attend d'être vérifiée sur la page Import du NAS »,
 puis « Rangée sur le NAS » ; elle quitte la liste dès que la partition rangée est sur la tablette. Sur
 le site, elle apparaît dans **Import**, à vérifier comme les autres.
@@ -360,7 +356,7 @@ tablette tant que vous ne la supprimez pas.
 
 ### 3.8 La corbeille et l'historique
 
-- Sur le site, rien ne s'efface : **Mettre l'œuvre à la corbeille**, **Mettre cette partie à la
+- Sur le site, rien ne s'efface : **Mettre à la corbeille** (tout le morceau), **Mettre cette partie à la
   corbeille**, **Mettre la setlist à la corbeille**… la placent dans la **Corbeille** (**Réglages**,
   puis **Corbeille** ; en mode jeu, **Mon compte**, puis **Corbeille**). **Restaurer** la remet en place, avec ses parties et ses annotations.
 - **Vider la corbeille** n'est jamais fait tout seul : c'est vous qui le décidez. Même alors, les PDF
@@ -382,16 +378,18 @@ est le début du morceau suivant, avec **votre** partie.
 1. Cliquez sur **Setlists**, puis sur **Nouvelle setlist**.
 2. Remplissez **Titre**, **Formation**, **Type** (**Concert**, **Répétition** ou **Autre**),
    **Date**, **Heure** et **Lieu**, puis cliquez sur **Créer la setlist**.
-3. Dans **Ajouter**, tapez le début d'un titre dans **Une œuvre**, choisissez-le, puis cliquez sur
-   **Ajouter l'œuvre**. Recommencez pour chaque morceau.
+3. Sous la liste, écrivez le début d'un titre, choisissez le morceau, puis cliquez sur **Ajouter**.
+   Recommencez pour chaque morceau.
+
+Depuis une formation, c'est encore plus court : « ⋮ » à côté d'un morceau, puis **Setlist** (aussi sur sa fiche).
+Touchez la setlist, ou **Nouvelle setlist** : il se met à la fin. **Annuler** le retire.
 
 ### 4.2 L'ordre, les pauses et les textes
 
 - **L'ordre** : faites glisser chaque ligne par sa poignée, ou utilisez les flèches **Monter** et
   **Descendre**. **Retirer de la setlist** (la croix) enlève une ligne.
-- **Une pause** : écrivez « Entracte » dans **Une pause**, puis cliquez sur **Pause**.
-- **Un texte** : écrivez « Présentation des musiciens » dans **Un texte**, puis cliquez sur
-  **Texte**.
+- **Une pause** : écrivez « Entracte », puis cliquez sur **Pause**.
+- **Un texte** : écrivez « Présentation des musiciens », puis cliquez sur **Texte**.
 
   Sur la tablette, une pause ou un texte s'affiche en grand, sur une page à part, qu'on passe d'une
   pression sur la pédale.
@@ -399,9 +397,9 @@ est le début du morceau suivant, avec **votre** partie.
   (« reprise au signe ») ou cochez **Enchaîner avec le suivant**, puis **Enregistrer**. La tablette
   l'affiche en bas de la dernière page (« → enchaîner »).
 
-La page de la setlist montre, pour chaque morceau, la partie trouvée pour chacun de vous deux, la
-durée et le cumul, la durée totale, et l'état de chaque tablette. Un encadré prévient s'il manque une
-partie à l'un de vous deux (« Pas de partie pour Camille sur 2 morceaux »). Pendant les 7 jours qui
+La page de la setlist montre, pour chaque morceau, votre partie et sa durée, puis la durée totale et l'état
+de chaque tablette. Un encadré prévient s'il manque une partie à l'un de vous deux (« Pas de partie pour
+Camille sur 5 morceaux », ou leurs titres s'il y en a trois au plus). Pendant les 7 jours qui
 précèdent la date, l'accueil du site le rappelle aussi.
 
 Le même programme revient l'an prochain ? Ouvrez l'ancienne setlist, cliquez sur **Dupliquer**,
@@ -409,12 +407,12 @@ donnez le nouveau titre et la nouvelle date, puis **Dupliquer**.
 
 ### 4.3 Le livret à imprimer (ou pour l'iPad)
 
-- **Livret de Sacha** (un bouton par compte, dans **Livrets PDF**) : un seul PDF avec toutes les
+- **Livret de Sacha** (une ligne par compte, sous **À imprimer**) : un seul PDF avec toutes les
   parties de Sacha dans l'ordre, un sommaire cliquable, les pages « Tacet » et « Entracte », et
   l'en-tête « 3/14 · Titre · Partie » en haut de chaque page.
   1. Cliquez sur **Livret de** et votre nom.
-  2. Laissez cochée (ou décochez) **Inclure les annotations de** votre nom.
-  3. Cliquez sur **Fabriquer le PDF**, attendez quelques secondes, puis cliquez sur **Télécharger**.
+  2. Laissez allumé (ou éteignez) **Avec les annotations**.
+  3. Cliquez sur **Fabriquer le PDF**, attendez quelques secondes, puis cliquez sur son nom pour le télécharger.
 - **Feuille A4** : la liste des morceaux en gros caractères, à poser au sol ou sur le pupitre. Elle
   s'ouvre prête à imprimer, et une copie est rangée sur le NAS dans **Exports/Feuilles**.
 
@@ -423,8 +421,8 @@ Pour un seul morceau, le bouton **Livret PDF** est sur sa fiche.
 
 ### 4.4 Les setlists sur la tablette
 
-Dans l'appli, **Setlists** (en bas de la colonne de gauche de la bibliothèque), ou la carte
-**Aujourd'hui** de l'accueil :
+Dans l'appli, **Setlists** (à gauche sur une tablette, en bas sur un téléphone), ou la grande carte en
+haut de l'accueil, qui montre la prochaine :
 
 - en haut de la setlist, « Prête hors ligne » (tout est sur la tablette) ou « 2 problèmes » (ce qui
   manque est marqué en face de chaque morceau). **Tout télécharger maintenant** récupère ce qui manque,
@@ -474,8 +472,8 @@ ailleurs (autre Wi-Fi, 4G), si l'accès depuis l'extérieur est en place
 ([`installation-nas.md`](installation-nas.md), étape 7) ; sinon, seulement sur le Wi-Fi de la maison. Un
 téléphone Android se relie de la même façon.
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette ou un téléphone**, puis
-   sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter**, puis sur
+   **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. L'écran « Bienvenue dans Partitions » s'affiche : touchez
    **Commencer**.
 3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
@@ -486,17 +484,17 @@ téléphone Android se relie de la même façon.
 
    Le code court ne marche que sur le réseau de la maison, et le code long seulement en `https://` :
    ainsi, personne ne peut intercepter un code sur un Wi-Fi inconnu.
-4. Répondez aux étapes suivantes. Chacune se change plus tard dans les **Réglages** de l'appli, et
+4. Répondez aux étapes suivantes. Chacune se change plus tard dans **Plus**, et
    **Plus tard** permet de passer :
-   - « Est-ce une liseuse ? » : **Oui, c'est une liseuse** ou **Non, c'est une tablette classique** ;
-   - « Quelles partitions garder sur la tablette ? » : **Mes parties (conseillé)** suffit presque
-     toujours. Laissez cochée **Garder aussi les parties de l'autre compte** (c'est le réglage de
-     départ) : vous pourrez dépanner l'autre si sa tablette tombe en panne ;
+   - **Votre écran** : **Tablette ou téléphone**, ou **Liseuse** ;
+   - **Partitions gardées** : **Mes parties** (conseillé) suffit presque toujours. Laissez allumé
+     **Parties de l'autre compte** (c'est le réglage de départ) : vous pourrez dépanner l'autre si sa
+     tablette tombe en panne ;
    - « Couper les notifications sur scène ? » : touchez **Autoriser « Ne pas déranger »** et activez
      Partitions dans l'écran d'Android qui s'ouvre. C'est maintenant que l'autorisation se donne,
      jamais au moment de monter sur scène ;
-   - « Synchroniser aussi en arrière-plan ? » : touchez **Autoriser en arrière-plan** ;
-   - « Vous avez une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
+   - « Synchroniser quand l'appli est fermée ? » : touchez **Autoriser en arrière-plan** ;
+   - « Une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
 5. Touchez **Lancer la première synchronisation**. La première copie prend quelques minutes :
    laissez l'appli ouverte, la tablette branchée si possible. À « C'est prêt », touchez **Ouvrir la
    bibliothèque**. Cela marche aussi en 4G ; pour économiser votre forfait, voir 5.3.
@@ -517,17 +515,15 @@ La synchronisation se fait toute seule quand la tablette a du réseau et que le 
 l'ouverture de l'appli, puis régulièrement. **Jamais en mode scène.** Hors de la maison, elle passe
 par l'adresse en `https://` si elle a été configurée.
 
-Pour la voir ou la lancer : en bas de la colonne de gauche de la bibliothèque, touchez
-**Synchronisation**. L'écran « État de
-la synchronisation » montre la dernière synchronisation réussie et ce qui attend d'être envoyé ;
-**Synchroniser maintenant** la lance tout de suite.
+Pour la voir ou la lancer : touchez **Plus**, puis **Synchronisation**. Cet écran montre la dernière
+synchronisation réussie et ce qui attend d'être envoyé ; **Synchroniser** la lance tout de suite.
 
-Ce que la tablette garde (**Réglages**, **Synchronisation**, **Choisir les partitions gardées**) :
+Ce que la tablette garde (**Plus**, **Partitions gardées**) :
 
 - **Mes parties** (conseillé) : pour les morceaux de vos formations, de vos setlists et de vos
   favoris, vos parties, celles de votre famille d'instruments (tous les saxophones, par exemple), les grilles et
   les paroles ;
-- **Toutes les parties de mes formations** : tous les instruments des mêmes morceaux ;
+- **Mes formations** : tous les instruments des mêmes morceaux ;
 - **Toute la bibliothèque** : il faut de la place ;
 - **Aucune partition** : pour un téléphone qui sert seulement à scanner.
 
@@ -535,7 +531,7 @@ S'y ajoutent toujours les partitions reçues sur la tablette et celles ouvertes 
 Les fiches, les setlists et les annotations arrivent toujours toutes.
 
 **En 4G et 5G**, les partitions se téléchargent comme en Wi-Fi. Pour économiser votre forfait, coupez
-**Télécharger aussi en 4G et 5G** (**Réglages**, **Synchronisation**) : hors du Wi-Fi, seules les fiches, les
+**Télécharger en 4G et 5G** (**Plus**, **Synchronisation**) : hors du Wi-Fi, seules les fiches, les
 setlists et vos annotations se synchronisent alors. La bibliothèque l'indique, par exemple « Données
 mobiles : 12 partitions (45 Mo) attendent le Wi-Fi. » S'il vous les faut avant : touchez **Voir**, puis
 **Télécharger maintenant** ; ou, pour une seule setlist, ouvrez-la et touchez **Tout télécharger
@@ -550,32 +546,39 @@ beaucoup moins de partitions que la tablette (après une restauration, par exemp
 retire rien et affiche « Le NAS a beaucoup moins de partitions que la tablette : rien n'a été
 retiré. » : voir [En cas de problème](../aide/probleme.md).
 
-Le soir, quand le NAS est éteint, la bibliothèque dit simplement « NAS éteint ou hors de portée : tout
+Le soir, quand le NAS est éteint, l'accueil dit simplement « NAS éteint ou hors de portée : tout
 est disponible hors ligne. » C'est normal.
 
 ### 5.4 La bibliothèque
 
-![La bibliothèque de l'appli : la setlist du jour, les setlists à venir et les partitions ouvertes récemment](images/guide/tablette-bibliotheque.png)
+![L'accueil de l'appli : la prochaine setlist, les morceaux à reprendre et les setlists à venir](images/guide/tablette-bibliotheque.png)
 
-- À gauche : **Accueil**, **Mes formations** (une ligne par formation), **Favoris**, **Ouvertes
-  récemment**, **Reçues (non rangées)**, **Toutes les œuvres**, puis **Setlists**,
-  **Synchronisation**, **Réglages** et **Aide**.
-- En haut, **Rechercher une œuvre, un compositeur…** : quelques lettres suffisent ; les accents et les
+- La barre du bas a cinq entrées : **Accueil**, **Formations**, **Setlists**, **Morceaux** et **Plus**. Sur une
+  tablette à l'horizontale, elle est debout à gauche, avec vos formations dedans.
+- **Morceaux** montre tout, ou seulement les **Favoris**, les **Récents** ou les **Reçues** (pas encore rangées).
+- **Plus** réunit la synchronisation, les partitions reçues, les réglages et l'aide ; chaque ligne dit sa valeur
+  actuelle. Un point sur **Plus** : quelque chose vous attend.
+- En haut, **Chercher un morceau** (la loupe, sur un téléphone) : quelques lettres suffisent ; les accents et les
   majuscules ne comptent pas.
-- L'**Accueil** montre la setlist du jour (**Jouer la setlist**, **Voir la setlist**), les setlists à
-  venir et les partitions ouvertes récemment.
-- Une ligne de **Mes formations** montre d'abord les morceaux en cours. Sous chaque titre, un bouton par partie de
-  votre famille d'instruments : le vôtre est plein, un toucher l'ouvre ; « Toutes 13 › » mène à la fiche. En haut,
-  **Mes instruments** permet de montrer une autre famille, ou **Tous les instruments**.
-- **Archiver** range un morceau en bas de la liste, sous un trait, en gris. C'est **pour vous seulement**, cela marche
+- L'**Accueil** montre la prochaine setlist et ses pages (**Jouer la setlist** ; touchez la carte pour la voir en
+  entier), les derniers morceaux ouverts (**Reprendre**), vos formations et les setlists à venir.
+- **Formations** : chaque morceau montre la première page de votre partie ; touchez-la pour jouer. Dessous, un bouton
+  par autre partie de votre famille d'instruments. Une page pâle avec un nuage n'est pas encore copiée sur la tablette.
+  En haut : le nom de la formation (sur un téléphone, touchez-le pour en changer), **Chercher un morceau** (dans
+  cette formation), la famille d'instruments (une autre, ou **Tous les instruments**), et le choix entre vignettes
+  et liste.
+- « ⋮ » à côté d'un morceau ouvre sa feuille : votre partie, les autres, **Toutes les parties** (la fiche),
+  **Favori**, **Setlist** et **Archiver**. Un favori n'est jamais retiré de la tablette pour faire de la place.
+  **Setlist** ajoute le morceau à la fin d'une setlist, sans quitter la page.
+- **Archiver** fait descendre le morceau tout en bas, avec les **Archivés**. C'est **pour vous seulement**, cela marche
   sans réseau, et rien n'est retiré de la tablette. Une erreur ? **Annuler** dans le message, ou **Remettre en
-  cours** quand vous voulez. La fiche du morceau a les mêmes boutons, formation par formation.
-- Touchez une œuvre pour ouvrir sa fiche : **Lire ma partie**, la liste des autres parties,
-  **Ajouter à mes favoris**. Un favori n'est jamais retiré de la tablette pour faire de la place.
+  cours** quand vous voulez.
+- Le geste « retour » d'Android referme d'abord la feuille ouverte, puis efface la recherche, puis revient à
+  l'**Accueil**.
 
 ### 5.5 Lire une partition
 
-Dans la fiche d'une œuvre, touchez **Lire ma partie** ; dans une setlist, **Jouer la setlist**.
+Touchez un morceau : votre partie s'ouvre. Dans une setlist, touchez **Jouer la setlist**.
 
 **Tourner les pages** : touchez le bord droit de la page pour avancer, le bord gauche pour reculer, ou
 balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
@@ -586,8 +589,8 @@ balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
 - **Aller à** (dans une setlist) : la liste des morceaux, pour sauter directement à l'un d'eux ;
 - **Parties** : les autres parties de la même œuvre (la grille, la 1re trompette…). Celle de votre
   pupitre est marquée « mon pupitre » ;
-- **Affichage** : le **Mode de page** (**Une page**, **Deux pages (avancer d'une page)**, **Deux pages
-  (avancer de deux pages)**, **Demi-page**, **Défilement continu**) et les **Couleurs** ;
+- **Affichage** : les **Pages** (**Une page**, **Deux pages** en avançant d'une ou de deux, **Demi-page**,
+  **Défilement**) et le **Papier** (sépia, noir, contraste élevé…) ;
 - **Page** : les réglages de la page affichée (voir plus bas) ;
 - **Annoter** (5.6) et **Scène** (5.9).
 
@@ -638,7 +641,7 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 
 ![La barre d'annotation : outils, couleurs et épaisseurs](images/guide/tablette-annoter.png)
 
-- **Le stylet** : dans **Réglages**, **Annotations**, activez **Stylet seulement**. Le stylet écrit,
+- **Le stylet** : dans **Plus**, **Annotations**, activez **Stylet seulement**. Le stylet écrit,
   le doigt tourne les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit
   aussi : la main posée est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
 - **Au doigt** (téléphone, ou tablette sans stylet) : écrivez directement sur la page, un trait fin montre où
@@ -651,15 +654,15 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 - **Les liens de saut** (D.S., coda, reprise) : avec l'outil **Lien**, tracez un rectangle sur
   « D.S. », puis choisissez la page d'arrivée (**Mène à la page**) et **Créer le lien**. En concert,
   un toucher sur le lien saute au bon endroit ; un bouton « ← retour » ramène d'où vous venez.
-- **Les annotations de l'autre** : le bouton « Annotations de Sacha » dans la barre les affiche ou
-  les cache. Elles sont plus pâles et en lecture seule : la **Gomme** n'efface que les vôtres. Pour les
-  voir par défaut : **Réglages**, **Annotations**, **Voir les annotations de l'autre compte**.
-- Une partie a été remplacée par une nouvelle version ? À l'ouverture, l'appli propose **Reprendre mes
-  N annotations de l'ancienne version**.
+- **Les annotations de l'autre** : le bouton à son nom (« Sacha »), dans la barre, les affiche ou les
+  cache. Elles sont plus pâles et en lecture seule : la **Gomme** n'efface que les vôtres. Pour les
+  voir par défaut : **Plus**, **Annotations**, **Annotations de l'autre compte**.
+- Une partie a été remplacée par une nouvelle version ? À l'ouverture, l'appli propose de reprendre vos
+  annotations de l'ancienne.
 
 Détails : [Annoter une partition](../aide/annotations.md).
 
-### 5.7 Le tourne-page : pédale, zones tactiles
+### 5.7 Le tourne-page : pédale, zones tactiles, autres gestes
 
 **Associer la pédale à la tablette** (une fois) :
 
@@ -669,30 +672,35 @@ Détails : [Annoter une partition](../aide/annotations.md).
 
 **Apprendre la pédale à l'appli** :
 
-1. Dans l'appli, ouvrez **Réglages**, puis **Tourne-page**.
+1. Dans l'appli, ouvrez **Plus**, puis **Tourne-page**.
 2. Touchez **Apprendre pas à pas**, puis appuyez sur la pédale qui doit avancer, puis sur celle qui
    doit reculer, quand l'appli le demande.
 3. Une 3e ou une 4e pédale ? Elle peut servir à **Morceau suivant**, **Morceau précédent** ou
    **Retour de lien** (bouton **Apprendre** sur la ligne voulue).
-4. Vérifiez dans le bloc **Essayez** : chaque appui affiche l'action reçue.
+4. Vérifiez dans le bloc **Essai** : chaque appui affiche l'action reçue.
 
 Les boutons de page d'une liseuse s'apprennent de la même façon. Si votre pédale tourne parfois deux
-pages d'un coup, augmentez le **Délai entre deux appuis** (bloc **Pédale qui rebondit**).
+pages d'un coup, augmentez le **Délai entre deux appuis**.
 
-![Réglages, Tourne-page : chaque action de la pédale et le bouton « Apprendre pas à pas »](images/guide/tablette-pedale.png)
+![Plus, Tourne-page : chaque action de la pédale et le bouton « Apprendre pas à pas »](images/guide/tablette-pedale.png)
 
-**Les zones tactiles** (même écran, bloc **Zones tactiles**) : **Tourner les pages en touchant
-l'écran**, le **Sens des zones** (**Gauche et droite** ou **Haut et bas**), la **Taille de chaque
-zone** et **Balayer pour tourner la page**. Le milieu de l'écran reste libre pour ouvrir la barre.
+**Les zones tactiles** (même écran, bloc **Toucher**) : **Toucher les bords** (**Gauche et droite**, ou
+**Haut et bas**), la **Taille des zones** et **Balayer la page**. Le milieu de l'écran reste libre pour
+ouvrir la barre.
 
-**« En scène, pédale seulement »** (bloc **Sur scène**) : en scène, toucher l'écran ne tourne plus
+**« Pédale seulement »** (**Plus**, puis **Mode scène**) : en scène, toucher l'écran ne tourne plus
 les pages, pour qu'un frôlement ne change rien. Si la pédale se déconnecte, un voyant rouge
 « Pédale déconnectée » s'allume et le toucher reprend le relais le temps de la rallumer (elle se
 reconnecte seule).
 
-En option, le même écran propose aussi de tourner les pages avec les **Boutons de volume**, d'un
-geste de la tête (**Tourner les pages d'un geste de la tête**) ou au rythme d'un filage enregistré en
-répétition (**Tourner les pages au rythme du filage**).
+**Les autres gestes**, éteints au départ (même écran, bloc **Autres gestes**) :
+
+- **Boutons de volume** : « Volume − » avance, « Volume + » recule ;
+- **Geste de la tête** : tournez franchement la tête à droite pour avancer, à gauche pour reculer, puis
+  revenez de face avant le geste suivant (**Inverser la droite et la gauche**, si vous préférez).
+  L'appareil photo de devant suit la tête : il lui faut un peu de lumière. Rien n'est enregistré ni
+  envoyé ;
+- **Tourne-page minuté** : les pages tournent au rythme d'un filage (5.8).
 
 Détails : [Utiliser une pédale tourne-page](../aide/pedale.md).
 
@@ -703,7 +711,7 @@ la coupure de la demi-page, l'ordre de lecture et le rognage, modifier une setli
 allumé pendant la lecture.
 
 En répétition, vous pouvez aussi faire un **Filage** pour que l'appli apprenne le rythme d'un morceau
-(si **Tourner les pages au rythme du filage** est activé) : ouvrez la partition à la première page,
+(si **Tourne-page minuté** est allumé, 5.7) : ouvrez la partition à la première page,
 touchez **Filage**, jouez jusqu'au bout sans vous arrêter en tournant les pages comme d'habitude,
 puis touchez **Terminer le filage**.
 
@@ -739,9 +747,9 @@ touchez-le pour retrouver le morceau et la page où vous étiez. Pour revenir à
 
 ![Après une fermeture en plein concert : le bandeau « Mode scène » et le bouton « Reprendre »](images/guide/tablette-reprendre.png)
 
-**Les options** (**Réglages**, **Mode scène**) : **Couper les notifications en scène**,
-**Épingler l'appli en scène** (aucune autre appli ne peut s'ouvrir par erreur ; Android demande une
-confirmation en entrant en scène) et **En scène, pédale seulement**.
+**Les options** (**Plus**, **Mode scène**) : **Ne pas déranger**,
+**Épingler l'écran** (aucune autre appli ne peut s'ouvrir par erreur ; Android demande une
+confirmation en entrant en scène) et **Pédale seulement**.
 
 **Avant un concert** : la veille, à la maison, ouvrez la setlist sur la tablette et vérifiez « Prête
 hors ligne » ; chargez la tablette et la pédale ; gardez le livret PDF sur un téléphone ou sur papier.
@@ -749,25 +757,29 @@ Détails : [Le mode scène](../aide/scene.md).
 
 ### 5.10 Les thèmes
 
-Dans **Réglages**, **Affichage**, **Thème de lecture** : **Original**, **Sépia**, **Gris clair**,
+Dans **Plus**, **Lecture**, **Papier** : **Original**, **Sépia**, **Gris clair**,
 **Anthracite**, **Noir** et **Contraste élevé**. Le contraste élevé rend nets les scans pâles ; le
-noir repose les yeux dans une salle sombre. Pendant la lecture, le bouton **Affichage** du lecteur
-change les **Couleurs** à tout moment.
+noir repose les yeux dans une salle sombre. Pendant la lecture, touchez **Affichage** dans la barre
+du lecteur pour changer de **Papier** à tout moment.
+
+Ces thèmes sont ceux des partitions. L'appli elle-même est claire ou sombre comme votre appareil ; pour
+choisir, **Plus**, **Apparence** : **Comme l'appareil**, **Claire** ou **Sombre** (pas
+sur une liseuse).
 
 ### 5.11 La liseuse e-ink
 
 Une liseuse à encre électronique fatigue moins les yeux et se lit en plein soleil. L'appli s'y adapte
-quand **Type d'écran** vaut **Liseuse à encre électronique (e-ink)** (**Réglages**, **Affichage**) :
+quand **Écran** vaut **Liseuse** (**Plus**, **Apparence**) :
 noir et blanc, aucune animation, un seul rafraîchissement par page tournée, des listes qui avancent
 page par page au lieu de défiler.
 
-![La bibliothèque sur une liseuse : noir et blanc, gros caractères, sans animation](images/guide/liseuse-bibliotheque.png)
+![L'accueil sur une liseuse : noir et blanc, gros caractères, sans animation](images/guide/liseuse-bibliotheque.png)
 
 Conseils :
 
 - Choisissez le thème **Contraste élevé** pour les scans pâles.
 - L'ombre de la page précédente (la rémanence) est effacée par un bref clignement toutes les 5 pages.
-  Réglez **Nettoyage de l'écran** si ce clignement vous gêne, ou si des traces restent.
+  Réglez **Nettoyer l'écran** si ce clignement vous gêne, ou si des traces restent.
 - Évitez **Défilement continu** : sur e-ink, préférez **Une page** ou **Demi-page**.
 - Sans appareil photo, reliez la liseuse en tapant l'adresse et le code.
 - Sur une Boox, le stylet écrit sans délai : activez **Stylet seulement**.
@@ -791,17 +803,17 @@ Vos partitions, annotations et réglages restent en place. **Ne désinstallez ja
 réinstaller** : vous perdriez ce qui n'a pas encore été envoyé au NAS. Et pas de mise à jour le jour
 d'un concert : faites-la la veille.
 
-La version installée est dans **Réglages**, **À propos** (où **Mise à jour de l'appli** permet aussi
+La version installée est dans **Plus**, **À propos** (où **Mise à jour** permet aussi
 de vérifier à la main). Détails : [Mettre à jour l'appli](../aide/mise-a-jour.md).
 
 ### 5.13 « Libérer de la place »
 
-Quand la place manque, la bibliothèque le dit (« Place insuffisante »). Les partitions déjà copiées
-restent lisibles ; seules les nouvelles n'arrivent plus.
+Quand la place manque, un bandeau le dit dans l'appli, avec un bouton **Libérer** qui mène au bon écran.
+Les partitions déjà copiées restent lisibles ; seules les nouvelles n'arrivent plus.
 
-1. Ouvrez **Réglages**, puis **Tablette**. Le bloc **Place utilisée** montre ce que prend l'appli et
+1. Ouvrez **Plus**, puis **Tablette**. Le bloc **Place utilisée** montre ce que prend l'appli et
    la place libre.
-2. Touchez **Libérer de la place…**. L'appli annonce ce qu'elle va retirer et attend votre accord :
+2. Touchez **Libérer de la place**. L'appli annonce ce qu'elle va retirer et attend votre accord :
    touchez le bouton « Libérer », suivi de la taille, ou **Annuler**.
 
 Elle ne retire que les partitions qui ne sont plus gardées et les copies devenues inutiles. Elle ne
@@ -809,10 +821,9 @@ retire **jamais** une partition d'une setlist à venir, un favori, ni une partit
 derniers jours. Vos annotations restent toujours, et le NAS garde tout : une partition retirée revient
 à la synchronisation si vous en avez de nouveau besoin.
 
-Si l'appli répond « Rien à retirer », gardez moins de partitions (**Réglages**, **Synchronisation**,
-**Choisir les partitions gardées**).
+Si l'appli répond « Rien à retirer », gardez moins de partitions (**Plus**, **Partitions gardées**).
 
-Attention : **Effacer les données…**, dans le même écran, n'est pas fait pour gagner de la place.
+Attention : **Effacer la tablette**, dans le même écran, n'est pas fait pour gagner de la place.
 Il efface tout ce qui est sur la tablette (pour la donner ou la revendre). Détails : [La tablette est
 pleine](../aide/tablette-pleine.md).
 
@@ -826,19 +837,20 @@ façons.
 ### 6.1 Le lecteur web (NAS allumé)
 
 1. Ouvrez l'adresse de Partitions dans Safari et connectez-vous.
-2. Sur la fiche d'un morceau, cliquez sur **Lire ma partie** (ou **Lire** à côté d'une autre partie) ;
-   sur une setlist, cliquez sur **Lire** (le bouton apparaît dès qu'elle contient quelque chose).
+2. Sur la fiche d'un morceau, cliquez sur **Ouvrir ma partie** (ou sur une autre partie) ;
+   sur une setlist, cliquez sur **Jouer** (le bouton apparaît dès qu'elle contient quelque chose).
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont **Demi-page**), le
-**Thème**, **Tourner la page** (un quart de tour, pour une page de travers), **Plein écran**,
-**Sommaire** (dans une setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
-marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent.
+**Papier**, **Tourner la page** (un quart de tour, pour une page de travers), **Plein écran**,
+**Aller à** (un morceau de la setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
+marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent, R revient après un lien, F
+met en plein écran.
 
 **Pour agrandir la partition**, pincez avec deux doigts (jusqu'à 4 fois). Un doigt qui glisse déplace alors
 la page ; toucher à droite ou à gauche, ou appuyer sur la pédale, la tourne toujours, sans perdre
 l'agrandissement. La pastille **Page entière**, en haut à droite, remet la page en entier. Sans pincer :
-les boutons − et + d'**Agrandissement**, dans le menu, ou Ctrl et la molette sur un ordinateur.
+les boutons − et + du menu, ou Ctrl et la molette sur un ordinateur.
 
 ### 6.2 Annoter, au doigt ou à l'Apple Pencil
 
@@ -898,7 +910,7 @@ Le branchement se fait une fois par personne, chacun avec son compte Partitions.
 Partitions s'ouvre en `https://` (installation, étape 7). Toutes les étapes sont dans
 [Brancher Claude sur Partitions](connecteur-claude.md) : en résumé, sur claude.ai, **Paramètres**,
 **Connecteurs**, **Ajouter un connecteur personnalisé**, avec l'adresse donnée par la page
-**Réglages**, **Connexions de Claude** de Partitions, puis vous autorisez Claude avec votre
+**Réglages**, **Claude** de Partitions, puis vous autorisez Claude avec votre
 identifiant.
 
 Claude agit au nom du compte qui l'a autorisé. Il ne peut **jamais** effacer une partition, vider la
@@ -907,7 +919,7 @@ fait est notée dans l'**Historique**, avec la mention « Claude ». Avant de ra
 d'un coup, il demande votre accord ; le guide du connecteur propose aussi un texte d'instructions à
 lui donner pour qu'il ne modifie rien sans vous.
 
-Pour lui retirer l'accès : **Réglages**, **Connexions de Claude**, **Retirer**.
+Pour lui retirer l'accès : **Réglages**, **Claude**, **Retirer**.
 
 ### 7.2 Dix demandes utiles
 
@@ -941,7 +953,7 @@ NAS était éteint à l'heure prévue, elle se fait à son démarrage suivant. A
 sauvegardes sont gardés.
 
 - **Réglages**, puis **Sauvegardes** : la liste, leur date et le résultat de leur vérification.
-  **Sauvegarder maintenant** en fait une tout de suite (avant une grosse réorganisation, par exemple).
+  **Sauvegarder** en fait une tout de suite (avant une grosse réorganisation, par exemple).
 - Ces sauvegardes restent sur le NAS. Pour être à l'abri d'une panne de disque, le dossier des
   partitions et celui de l'appli doivent aussi être dans **Hyper Backup**, entre 9 h et 19 h
   (installation, étape 8).
@@ -989,8 +1001,8 @@ Le NAS s'éteint de 20 h à 8 h. Pendant ce temps :
 | Mot de passe oublié | Un administrateur : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
 | Le disque du NAS a lâché | [Sauvegardes](../aide/sauvegardes.md), partie « Après une panne de disque » |
 
-La page **Réglages**, **État du serveur** résume la santé de l'ensemble : le worker (le programme qui
-analyse les imports), la dernière sauvegarde, la vérification de la bibliothèque et la place sur le
+La page **Réglages**, **État du serveur** résume la santé de l'ensemble : les tâches automatiques (le « worker »,
+qui analyse les imports), la dernière sauvegarde, la vérification de la bibliothèque et la place sur le
 NAS. Un bandeau vert « Tout va bien. » en haut, c'est que tout est en ordre.
 
 ---

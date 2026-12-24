@@ -19,15 +19,15 @@ ailleurs, avec **Hyper Backup**.
 ## Voir l'état des sauvegardes
 
 Cliquez sur **Réglages**, puis sur **Sauvegardes** : la liste des sauvegardes, leur date et le
-résultat de leur vérification. Le bouton **Sauvegarder maintenant** en fait une tout de suite (avant
+résultat de leur vérification. Le bouton **Sauvegarder** en fait une tout de suite (avant
 une grosse modification, par exemple).
 
 ## Revenir en arrière
 
 En cas de grosse erreur, on peut remettre la base dans l'état d'une sauvegarde.
 
-1. Ouvrez **Réglages**, puis **Sauvegardes**, choisissez la sauvegarde et cliquez sur
-   **Copier la commande**.
+1. Ouvrez **Réglages**, puis **Sauvegardes**, cliquez sur **Restaurer…** à côté de la
+   sauvegarde choisie, puis sur **Copier la commande**.
 2. Dans DSM, ouvrez **Panneau de configuration**, puis **Planificateur de tâches**, puis **Créer**,
    **Tâche planifiée** et **Script défini par l'utilisateur**.
 3. Onglet **Général** : utilisateur **root**, et décochez **Activé** (la tâche ne doit jamais se

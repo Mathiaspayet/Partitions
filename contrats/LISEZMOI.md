@@ -13,6 +13,7 @@ fichiers sont copiés dans l'image Docker et dans l'APK.
 | `ordre_lecture.json` | « 1-3, 1-2, 4 » (§5.3) | `bibliotheque/ordre_lecture.py` |
 | `libelles.json` | libellé automatique d'une partie | `bibliotheque/libelles.py` |
 | `familles.json` | parties d'une famille d'instruments : sélecteur, ordre, libellés courts (§7.4) | `bibliotheque/familles.py` · noyau `Familles` |
+| `couleurs.json` | couleur calmée d'une formation : accent clair, accent la nuit, fond du sigle la nuit (§15) | `web/couleurs.py` · appli `CouleursFormation` |
 | `erreurs.json` | liste fermée des erreurs de l'API | `synchro`, `lecteur` |
 | `synchro/*.json` | scénarios de synchronisation : tirage, envoi, corbeille, tablettes (§6, §4.0.5, §12.3) | `bibliotheque/echanges.py`, `corbeille.py` |
 | `symboles/*.svg` | dessins des annotations « symbole » (§5.5) | export annoté |

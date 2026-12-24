@@ -22,7 +22,7 @@ Vos partitions, vos annotations et vos réglages restent en place.
 
 ## Vérifier la version
 
-Dans l'appli, **Réglages**, puis **À propos** : la version installée et celle du NAS. Sur
+Dans l'appli, **Plus**, puis **À propos** : la version installée et celle du NAS. Sur
 l'ordinateur, la page **Tablettes** indique aussi la version de chaque tablette.
 
 Une version porte sa date et son heure, par exemple « 23/12/2026 à 08:15 ». Celle du NAS est écrite en
