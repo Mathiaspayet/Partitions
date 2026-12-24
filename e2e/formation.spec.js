@@ -474,8 +474,7 @@ test.describe("« Setlist » sur la fiche, au doigt", () => {
   async function ouvrirFiche(page) {
     await connecter(page);
     await ouvrirFormation(page);
-    await page.goto(await morceau(page, "Jelly Roll Blues").getByRole("link", { name: "Actions : Jelly Roll Blues" }).or(
-      morceau(page, "Jelly Roll Blues").getByRole("button", { name: "Actions : Jelly Roll Blues" })).getAttribute("href"));
+    await page.goto(await morceau(page, "Jelly Roll Blues").getByRole("button", { name: "Actions : Jelly Roll Blues" }).getAttribute("href"));
   }
   const fenetreDe = (page) => page.getByRole("dialog", { name: "Ajouter à une setlist" });
   const boutonDe = (page) => page.getByRole("button", { name: "Ajouter à une setlist" });
@@ -508,6 +507,8 @@ test.describe("« Setlist » sur la fiche, au doigt", () => {
     await expect(page.locator(".bandeau")).toContainText("Ajouté à « Concert de printemps ».");
     await expect(fenetreDe(page)).toBeVisible(); // la réponse est là, le doigt peut-être encore aussi
     await toucher(cadre);
+    await rangeeDe(page).press("Enter"); // au clavier non plus
+    await page.waitForTimeout(300);
     await page.clock.runFor(400);
     await expect(fenetreDe(page)).toBeHidden();
     expect(ajouts).toHaveLength(1);

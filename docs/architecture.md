@@ -2425,7 +2425,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   pour chaque compte, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
   durée cumulée (somme des `duree_secondes`), celle-ci écrite sur chaque pause et sur le dernier morceau avant elle
-  (« 9 min 30 · 18 min 10 depuis le début »). Une ligne montre **ma** partie, puis ce
+  (« 9 min 30 · 18 min 10 depuis le début » ; « au moins 18 min 10 » si un morceau d'avant n'a pas de durée). Une ligne montre **ma** partie, puis ce
   qui manque, une seule fois pour plusieurs personnes (« Pas de partie : Sacha, Dominique ») ; la partie de chacun si je n'y joue pas.
   Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
   « Dupliquer », proposé aussi sur la setlist d'un autre, qui se lit sans se changer (§4.7) (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
@@ -2473,7 +2473,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
     peut changer, lues à ce moment-là (à venir, sans date, passées), et « Nouvelle setlist ». `morceaux.js` l'ouvre dans une
     fenêtre, une seule par page ; sans JavaScript, c'est une page. `ecritures.ajouter_a_la_setlist` met le morceau à la fin, sur la
     setlist relue dans la transaction. Refusé : la setlist d'un autre, un morceau qui y est déjà (deux touchers), une setlist à
-    confirmer (l'écrire la confirmerait, §4.7). « Annuler » retire cet élément par sa clé, avec la question du §4.7 s'il le faut.
+    confirmer (l'écrire la confirmerait, §4.7). « Annuler » retire cet élément par sa clé, de la même façon, avec la question du §4.7 s'il le faut.
+    La fenêtre ne répond pas au doigt pendant 400 ms après son ouverture (double toucher), et ne se referme qu'à la réponse.
   - **Recherche** : tous les morceaux sont dans la page, `formation.mjs` les filtre pendant la frappe d'après
     `data-cherche` (titre, sous-titre, compositeur, arrangeur, normalisés). Chaque mot demandé commence un mot du texte ;
     si aucun morceau ne va, il suffit qu'il y soit (`repertoire.trouver`, même règle en JavaScript, essayée des deux

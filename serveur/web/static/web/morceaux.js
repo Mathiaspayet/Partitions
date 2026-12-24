@@ -84,6 +84,10 @@
     // Un ajout : la rangée touchée montre qu'on attend, le reste ne répond plus ; la réponse arrive dans la page.
     choix.addEventListener("htmx:beforeRequest", function (evenement) {
       if (evenement.target === choix) return;
+      if (envoi) {
+        evenement.preventDefault(); // au clavier, un second « Entrée » avant que la fenêtre se referme
+        return;
+      }
       envoi = performance.now();
       choix.dataset.fige = "";
       const attente = document.createElement("span");

@@ -568,6 +568,7 @@ test.describe.serial("administrateur et utilisateur", () => {
         await iPad.goto(fiche.split("?")[0]);
         await iPad.locator("[data-choisir-setlist]").tap();
         const fenetre = iPad.getByRole("dialog", { name: "Ajouter à une setlist" });
+        await expect(fenetre).toBeVisible();
         if (!(await fenetre.getByLabel("Titre").isVisible())) await fenetre.locator("summary", { hasText: "Nouvelle setlist" }).tap();
         await fenetre.getByLabel("Titre").fill("Audition de Dominique");
         await fenetre.getByLabel("Date").fill("2099-02-01");

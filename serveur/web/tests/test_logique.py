@@ -365,6 +365,15 @@ class AideTests(SimpleTestCase):
         self.assertIsNone(aide.page("inconnu"))
 
 
+class GabaritsTests(SimpleTestCase):
+    def test_un_commentaire_tient_sur_une_ligne(self):
+        """Sur deux lignes, Django ne reconnaît pas {# … #} : il l'écrit dans la page."""
+        gabarits = Path(settings.BASE_DIR).glob("*/templates/**/*.html")
+        lignes = [(g.name, ligne) for g in gabarits for ligne in g.read_text(encoding="utf-8").splitlines()]
+        self.assertGreater(len(lignes), 1000)
+        self.assertEqual([ligne for ligne in lignes if ligne[1].count("{#") != ligne[1].count("#}")], [])
+
+
 class RemplacementTests(DossiersTemporaires, TestCase):
     """« Remplacer le PDF » : le fichier passe par l'import (original gardé), puis devient la nouvelle version."""
 

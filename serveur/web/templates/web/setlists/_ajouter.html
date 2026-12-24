@@ -1,5 +1,5 @@
-{# Ce morceau, puis les setlists où le mettre : à venir, sans date, une nouvelle, et les passées, repliées.
-   En page (sans JavaScript, ou dans un autre onglet), des formulaires ordinaires : le bandeau n'y est pas. #}
+{# Ce morceau, puis les setlists où le mettre : à venir, sans date, une nouvelle, et les passées, repliées. #}
+{# En page (sans JavaScript, ou dans un autre onglet), des formulaires ordinaires : le bandeau n'y est pas. #}
 <p class="morceau-choisi">{{ oeuvre.titre }}</p>
 {% if a_venir or sans_date %}<form method="post" action="{{ adresse }}"{% if en_fenetre %} hx-post="{{ adresse }}" hx-swap="none"{% endif %}>{% csrf_token %}
   <input type="hidden" name="action" value="ajouter">
